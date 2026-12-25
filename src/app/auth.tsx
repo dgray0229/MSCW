@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { View, Text, TextInput, Pressable, ActivityIndicator, Platform, KeyboardAvoidingView, ScrollView } from 'react-native';
 import { useColorScheme } from '../hooks/use-color-scheme';
+import { useAccentTheme } from '../hooks/useAccentTheme';
 import { useRouter } from 'expo-router';
 import { useAppStore } from '../store';
 import { firebaseAuth } from '../lib/firebase';
@@ -9,6 +10,7 @@ import * as AppleAuthentication from 'expo-apple-authentication';
 import { GoogleSignin } from '@react-native-google-signin/google-signin';
 import * as Haptics from 'expo-haptics';
 import { SafeScreen } from '../components/SafeScreen';
+import { BRAND } from '../constants/brand';
 import { 
   Mail, 
   Lock, 
@@ -30,6 +32,7 @@ export default function AuthPage() {
   const updateSettings = useAppStore(state => state.updateSettings);
   const colorScheme = useColorScheme();
   const isDark = colorScheme === 'dark';
+  const theme = useAccentTheme();
 
   const [mode, setMode] = useState<AuthMode>('signin');
   const [email, setEmail] = useState('');
@@ -72,10 +75,10 @@ export default function AuthPage() {
     
     try {
       if (Platform.OS === 'web') {
-        // Simulated Apple Login on Web for seamless developer sandbox
-        updateSettings({
-          user: { email: 'simulated-apple-user@icloud.com', uid: 'web-apple-uid', displayName: 'Apple Guest' }
-        });
+        const provider = new auth.OAuthProvider('apple.com');
+        provider.addScope('email');
+        provider.addScope('name');
+        await firebaseAuth.signInWithPopup(provider);
         if (settings.hapticsEnabled) Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
         router.replace('/' as any);
         return;
@@ -110,10 +113,10 @@ export default function AuthPage() {
 
     try {
       if (Platform.OS === 'web') {
-        // Simulated Google Login on Web for seamless developer sandbox
-        updateSettings({
-          user: { email: 'simulated-google-user@gmail.com', uid: 'web-google-uid', displayName: 'Google Guest' }
-        });
+        const provider = new auth.OAuthProvider('google.com');
+        provider.addScope('email');
+        provider.addScope('profile');
+        await firebaseAuth.signInWithPopup(provider);
         if (settings.hapticsEnabled) Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
         router.replace('/' as any);
         return;
@@ -185,48 +188,31 @@ export default function AuthPage() {
     try {
       if (mode === 'signin') {
         // Sign In Flow
-        if (Platform.OS === 'web' && email.startsWith('simulated')) {
-          updateSettings({
-            user: { email: email, uid: 'simulated-uid-' + Date.now(), displayName: 'Simulated User' }
-          });
-        } else {
-          await firebaseAuth.signInWithEmailAndPassword(email, password);
-        }
+        await firebaseAuth.signInWithEmailAndPassword(email, password);
         if (settings.hapticsEnabled) Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
         router.replace('/' as any);
       } else if (mode === 'signup') {
         // Sign Up Flow
-        let userCred;
-        if (Platform.OS === 'web' && email.startsWith('simulated')) {
-          updateSettings({
-            user: { email: email, uid: 'simulated-uid-' + Date.now(), displayName: displayName.trim() }
+        const userCred = await firebaseAuth.createUserWithEmailAndPassword(email, password);
+        if (userCred.user) {
+          await userCred.user.updateProfile({
+            displayName: displayName.trim(),
           });
-        } else {
-          userCred = await firebaseAuth.createUserWithEmailAndPassword(email, password);
-          if (userCred.user) {
-            await userCred.user.updateProfile({
+          // Trigger local sync manually since user listener may fire before the name updates
+          updateSettings({
+            user: {
+              uid: userCred.user.uid,
+              email: userCred.user.email,
               displayName: displayName.trim(),
-            });
-            // Trigger local sync manually since user listener may fire before the name updates
-            updateSettings({
-              user: {
-                uid: userCred.user.uid,
-                email: userCred.user.email,
-                displayName: displayName.trim(),
-              }
-            });
-          }
+            }
+          });
         }
         if (settings.hapticsEnabled) Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
         router.replace('/' as any);
       } else {
         // Password Reset Flow
-        if (Platform.OS === 'web' && email.startsWith('simulated')) {
-          setSuccessMessage("Simulation: A password reset email has been sent to " + email);
-        } else {
-          await firebaseAuth.sendPasswordResetEmail(email);
-          setSuccessMessage("A password reset email has been sent to " + email);
-        }
+        await firebaseAuth.sendPasswordResetEmail(email);
+        setSuccessMessage("A password reset email has been sent to " + email);
         if (settings.hapticsEnabled) Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
         setMode('signin');
       }
@@ -259,9 +245,9 @@ export default function AuthPage() {
             onPress={() => router.back()}
             className="w-10 h-10 rounded-full bg-surface-container-high border border-outline-variant items-center justify-center active:opacity-70"
           >
-            <ArrowLeft size={20} color="#b61722" />
+            <ArrowLeft size={20} color={theme.primary} />
           </Pressable>
-          <Text className="text-sm font-black text-primary uppercase tracking-widest">MSCW Sync</Text>
+          <Text className="text-sm font-black text-primary uppercase tracking-widest">{BRAND.syncName}</Text>
           <View className="w-10 h-10" />
         </View>
 
@@ -269,7 +255,7 @@ export default function AuthPage() {
           {/* Headline */}
           <View className="items-center mb-8">
             <View className="bg-primary/10 p-3.5 rounded-full mb-3 border border-primary/20">
-              <Sparkles size={32} color="#b61722" />
+              <Sparkles size={32} color={theme.primary} />
             </View>
             <Text className="text-3xl font-black text-on-surface tracking-tight text-center">
               {mode === 'signin' && 'Welcome Back'}
@@ -277,7 +263,7 @@ export default function AuthPage() {
               {mode === 'forgot' && 'Reset Password'}
             </Text>
             <Text className="text-sm text-on-surface-variant text-center mt-1 px-4 leading-relaxed">
-              {mode === 'signin' && 'Sign in to access your constraint-driven sprint dashboard.'}
+              {mode === 'signin' && 'Sign in to sync your daily capacity plan across devices.'}
               {mode === 'signup' && 'Unlock real-time cross-device cloud synchronization.'}
               {mode === 'forgot' && "Enter your email, and we'll send you recovery details."}
             </Text>
@@ -489,14 +475,14 @@ export default function AuthPage() {
             <Text className="text-xs font-black text-on-surface-variant uppercase tracking-widest">Continue as Guest</Text>
           </Pressable>
 
-          {/* Developer Web Warning Simulation Banner */}
+          {/* Browser authentication note */}
           {Platform.OS === 'web' && (
             <View className="mt-8 flex-row items-start gap-2 bg-secondary-container/20 border border-secondary/15 p-4 rounded-2xl">
               <Info size={16} color="#855300" className="mt-0.5" />
               <View className="flex-1">
-                <Text className="text-xs font-black uppercase text-secondary tracking-wide">Developer Web Sandbox</Text>
+                <Text className="text-xs font-black uppercase text-secondary tracking-wide">Browser Sign-In</Text>
                 <Text className="text-xs text-on-surface-variant leading-relaxed mt-1">
-                  You are testing on web. Email addresses starting with &quot;simulated&quot; will use state credentials, and Google/Apple buttons will authenticate simulated accounts for high-speed local evaluation.
+                  Google, Apple, email sign-in, account creation, and password reset use your live Firebase project on web.
                 </Text>
               </View>
             </View>

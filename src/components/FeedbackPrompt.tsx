@@ -16,7 +16,10 @@ import { AdaptiveGlass } from './ui/AdaptiveGlass';
 import { Heart, Frown, X, MessageSquare, Send, Star, Check } from 'lucide-react-native';
 import Animated, { FadeInDown, FadeOutUp } from 'react-native-reanimated';
 import * as Haptics from 'expo-haptics';
+import * as StoreReview from 'expo-store-review';
 import { db } from '../lib/firebase';
+import { BRAND } from '../constants/brand';
+import { SUPPORT_URL } from '../constants/legal';
 
 export function FeedbackPrompt() {
   const tasks = useAppStore(state => state.tasks);
@@ -99,28 +102,16 @@ export function FeedbackPrompt() {
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     }
 
-    const iosStoreUrl = 'itms-apps://itunes.apple.com/app/id6478950481?action=write-review';
-    const iosWebUrl = 'https://apps.apple.com/app/id6478950481';
-    const androidStoreUrl = 'market://details?id=com.devingray.mscw';
-    const androidWebUrl = 'https://play.google.com/store/apps/details?id=com.devingray.mscw';
-    const productHuntUrl = 'https://www.producthunt.com/products/mscw-productivity';
-
-    let targetUrl = productHuntUrl;
-
-    if (Platform.OS === 'ios') {
-      const canOpen = await Linking.canOpenURL(iosStoreUrl);
-      targetUrl = canOpen ? iosStoreUrl : iosWebUrl;
-    } else if (Platform.OS === 'android') {
-      const canOpen = await Linking.canOpenURL(androidStoreUrl);
-      targetUrl = canOpen ? androidStoreUrl : androidWebUrl;
-    }
-
     try {
-      await Linking.openURL(targetUrl);
+      if (Platform.OS !== 'web' && await StoreReview.isAvailableAsync()) {
+        await StoreReview.requestReview();
+      } else {
+        await Linking.openURL(SUPPORT_URL);
+      }
     } catch (e) {
       console.warn('Could not open store review link:', e);
       try {
-        await Linking.openURL(productHuntUrl);
+        await Linking.openURL(SUPPORT_URL);
       } catch (err) {
         console.error('Could not open fallback Product Hunt URL:', err);
       }
@@ -138,6 +129,13 @@ export function FeedbackPrompt() {
   const handleSubmitFeedback = async () => {
     if (!feedbackText.trim()) return;
 
+    if (!settings.user?.uid) {
+      await Linking.openURL(SUPPORT_URL);
+      updateSettings({ feedbackStatus: 'snoozed' });
+      setVisible(false);
+      return;
+    }
+
     if (settings.hapticsEnabled) {
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
     }
@@ -146,7 +144,7 @@ export function FeedbackPrompt() {
     try {
       // Attempt writing feedback details to Firestore
       await db.collection('feedback').add({
-        userId: settings.user?.uid || 'anonymous',
+        userId: settings.user.uid,
         userEmail: settings.user?.email || null,
         userDisplayName: settings.user?.displayName || null,
         feedbackText: feedbackText.trim(),
@@ -218,7 +216,7 @@ export function FeedbackPrompt() {
                 </View>
 
                 <Text className="text-2xl font-black text-on-surface mb-2 text-center tracking-tight">
-                  Enjoying MSCW?
+                  {`Enjoying ${BRAND.name}?`}
                 </Text>
                 
                 <Text className="text-xs text-slate-500 dark:text-slate-400 text-center mb-6 px-2 leading-relaxed">
@@ -266,11 +264,11 @@ export function FeedbackPrompt() {
                 </View>
 
                 <Text className="text-2xl font-black text-on-surface mb-2 text-center tracking-tight">
-                  Support MSCW!
+                  {`Support ${BRAND.name}!`}
                 </Text>
                 
                 <Text className="text-xs text-slate-500 dark:text-slate-400 text-center mb-6 px-3 leading-relaxed">
-                  We're so thrilled you're enjoying our constraint-driven workflow! Could you share a quick review to help other creators?
+                  {"We're so thrilled you're enjoying our constraint-driven workflow! Could you share a quick review to help other creators?"}
                 </Text>
 
                 <View className="flex-col gap-3 w-full">
@@ -282,7 +280,7 @@ export function FeedbackPrompt() {
                     className="w-full py-4 rounded-2xl items-center justify-center active:opacity-90 shadow-md shadow-black/10 focus-visible:ring-2 focus-visible:ring-primary focus-visible:outline-none"
                   >
                     <Text className="text-on-primary font-black uppercase tracking-widest text-xs">
-                      {Platform.OS === 'web' ? 'Support on Product Hunt' : 'Review on Store'}
+                      {Platform.OS === 'web' ? 'Visit Support' : 'Review on Store'}
                     </Text>
                   </Pressable>
 
@@ -315,7 +313,7 @@ export function FeedbackPrompt() {
                 </Text>
                 
                 <Text className="text-xs text-slate-500 dark:text-slate-400 text-center mb-4 px-2 leading-relaxed">
-                  We're sorry to hear that. What challenges are you experiencing? We read every single comment!
+                  {"We're sorry to hear that. What challenges are you experiencing? We read every single comment!"}
                 </Text>
 
                 {/* Multiline Input box */}
@@ -381,7 +379,7 @@ export function FeedbackPrompt() {
                 </Text>
                 
                 <Text className="text-xs text-slate-500 dark:text-slate-400 text-center px-4 leading-relaxed">
-                  Your feedback helps us refine MSCW to better serve your creative flow. Let's get back to sorting and building!
+                  {`Your feedback helps us refine ${BRAND.name}. Let's get back to carrying less and focusing on what matters.`}
                 </Text>
               </View>
             )}

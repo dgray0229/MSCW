@@ -1,0 +1,44 @@
+name: Validate and build production apps
+
+on:
+  workflow_dispatch: {}
+
+jobs:
+  validate:
+    name: Validate SDK 55 project
+    environment: production
+    runs_on: linux-medium
+    steps:
+      - uses: eas/checkout
+      - name: Install locked dependencies
+        run: npm ci
+      - name: Expo Doctor
+        run: npx expo-doctor
+      - name: Validate production credentials and Firebase files
+        run: npm run validate:production
+      - name: TypeScript
+        run: npx tsc --noEmit
+      - name: Lint
+        run: npx expo lint
+      - name: Unit tests
+        run: npm test -- --runInBand --silent
+      - name: Verify all platform bundles
+        run: npx expo export --platform web --platform ios --platform android --output-dir /tmp/mscw-export
+
+  build_ios:
+    name: Build iOS production
+    needs: [validate]
+    environment: production
+    type: build
+    params:
+      platform: ios
+      profile: production
+
+  build_android:
+    name: Build Android production
+    needs: [validate]
+    environment: production
+    type: build
+    params:
+      platform: android
+      profile: production

@@ -17,8 +17,8 @@ export function AdaptiveGlass({ children, style, isInteractive = false, classNam
 
   // Base styling for standard non-glass views (Web/Fallback)
   // Slate translucent fills (rgba(15, 23, 42, 0.65)) and refraction borders (rgba(255, 255, 255, 0.08) dark / 0.25 light)
-  const fallbackBg = isDark ? 'rgba(15, 23, 42, 0.65)' : 'rgba(255, 255, 255, 0.65)';
-  const fallbackBorder = isDark ? 'rgba(255, 255, 255, 0.08)' : 'rgba(255, 255, 255, 0.25)';
+  const fallbackBg = isDark ? 'rgba(16, 20, 28, 0.92)' : 'rgba(255, 253, 248, 0.94)';
+  const fallbackBorder = isDark ? 'rgba(255, 244, 225, 0.12)' : 'rgba(45, 35, 28, 0.12)';
 
   if (Platform.OS === 'ios') {
     if (isLiquidGlassAvailable()) {
@@ -64,11 +64,11 @@ export function AdaptiveGlass({ children, style, isInteractive = false, classNam
     borderRadius: 16,
     borderCurve: 'continuous' as any,
     shadowColor: '#000000',
-    shadowOffset: { width: 0, height: 12 },
-    shadowOpacity: isDark ? 0.35 : 0.08,
-    shadowRadius: 24,
-    backdropFilter: 'blur(24px)',
-    WebkitBackdropFilter: 'blur(24px)',
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: isDark ? 0.24 : 0.06,
+    shadowRadius: 14,
+    backdropFilter: 'blur(12px)',
+    WebkitBackdropFilter: 'blur(12px)',
     ...StyleSheet.flatten(style),
   };
 

@@ -15,10 +15,12 @@ jest.mock('@react-native-async-storage/async-storage', () =>
 jest.mock('react-native', () => {
   const rn = jest.requireActual('react-native');
   // Mock Modal to render inline
-  rn.Modal = ({ children, visible }: any) => {
+  const MockModal = ({ children, visible }: any) => {
     if (!visible) return null;
     return <rn.View>{children}</rn.View>;
   };
+  MockModal.displayName = 'MockModal';
+  rn.Modal = MockModal;
   return rn;
 });
 

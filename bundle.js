@@ -20520,7 +20520,7 @@ __d(function (global, require, _$$_IMPORT_DEFAULT, _$$_IMPORT_ALL, module, expor
     function ensureRootIsScheduled(root) {
       root !== lastScheduledRoot && null === root.next && (null === lastScheduledRoot ? firstScheduledRoot = lastScheduledRoot = root : lastScheduledRoot = lastScheduledRoot.next = root);
       mightHavePendingSyncWork = !0;
-      null !== ReactSharedInternals.actQueue ? didScheduleMicrotask_act || (didScheduleMicrotask_act = !0, scheduleImmediateRootScheduleTask()) : didScheduleMicrotask || (didScheduleMicrotask = !0, scheduleImmediateRootScheduleTask());
+      null !== ReactSharedInternals.actQueue ? didScheduleMicrotaREVENUECAT_SECRET_REMOVED || (didScheduleMicrotaREVENUECAT_SECRET_REMOVED = !0, scheduleImmediateRootScheduleTask()) : didScheduleMicrotask || (didScheduleMicrotask = !0, scheduleImmediateRootScheduleTask());
     }
     function flushSyncWorkAcrossRoots_impl(syncTransitionLanes, onlyLegacy) {
       if (!isFlushingWork && mightHavePendingSyncWork) {
@@ -20550,7 +20550,7 @@ __d(function (global, require, _$$_IMPORT_DEFAULT, _$$_IMPORT_ALL, module, expor
       processRootScheduleInMicrotask();
     }
     function processRootScheduleInMicrotask() {
-      mightHavePendingSyncWork = didScheduleMicrotask_act = didScheduleMicrotask = !1;
+      mightHavePendingSyncWork = didScheduleMicrotaREVENUECAT_SECRET_REMOVED = didScheduleMicrotask = !1;
       var syncTransitionLanes = 0;
       0 !== currentEventTransitionLane && shouldAttemptEagerTransition() && (syncTransitionLanes = currentEventTransitionLane);
       for (var currentTime = now$1(), prev = null, root = firstScheduledRoot; null !== root;) {
@@ -26046,7 +26046,7 @@ __d(function (global, require, _$$_IMPORT_DEFAULT, _$$_IMPORT_ALL, module, expor
       firstScheduledRoot = null,
       lastScheduledRoot = null,
       didScheduleMicrotask = !1,
-      didScheduleMicrotask_act = !1,
+      didScheduleMicrotaREVENUECAT_SECRET_REMOVED = !1,
       mightHavePendingSyncWork = !1,
       isFlushingWork = !1,
       currentEventTransitionLane = 0,

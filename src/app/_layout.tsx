@@ -3,15 +3,18 @@ import { DarkTheme, DefaultTheme, ThemeProvider } from '@react-navigation/native
 import { Tabs } from 'expo-router';
 import { View, Platform } from 'react-native';
 import { useColorScheme } from '../hooks/use-color-scheme';
-import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { SafeAreaProvider, initialWindowMetrics } from 'react-native-safe-area-context';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
-import Purchases from 'react-native-purchases';
 import { firebaseAuth } from '../lib/firebase';
 import { useFirebaseSync } from '../hooks/useFirebaseSync';
 import { useIntegrationSync } from '../hooks/useIntegrationSync';
 import { useCalendarGraduation } from '../hooks/useCalendarGraduation';
+import { useDailyRollover } from '../hooks/useDailyRollover';
 import { PrivacyScreen } from '../components/PrivacyScreen';
-import { initRevenueCat } from '../lib/purchases';
+import { AppErrorBoundary } from '../components/AppErrorBoundary';
+import { UndoToast } from '../components/UndoToast';
+import { initRevenueCat, syncRevenueCatUser } from '../lib/purchases';
+import { vars } from 'nativewind';
 import '../../global.css';
 
 import { List, GitPullRequest, LayoutDashboard, Settings, TrendingUp, CalendarDays, Layers } from 'lucide-react-native';
@@ -22,6 +25,7 @@ import OnboardingPage from './onboarding';
 import * as Notifications from 'expo-notifications';
 import { useEffect } from 'react';
 import { FeedbackPrompt } from '../components/FeedbackPrompt';
+import { reconcileDailyNotifications } from '../lib/dailyNotifications';
 
 if (Platform.OS !== 'web') {
   Notifications.setNotificationHandler({
@@ -39,10 +43,10 @@ const CustomDarkTheme = {
   ...DarkTheme,
   colors: {
     ...DarkTheme.colors,
-    background: '#0B0F19',
-    card: '#131B2E',
-    text: '#F8FAFC',
-    border: '#243354',
+    background: '#111315',
+    card: '#191C1F',
+    text: '#F5EFE6',
+    border: '#34383C',
     notification: '#B61722',
   },
 };
@@ -51,10 +55,10 @@ const CustomDefaultTheme = {
   ...DefaultTheme,
   colors: {
     ...DefaultTheme.colors,
-    background: '#FAFAFC',
-    card: '#FFFFFF',
-    text: '#0F172A',
-    border: '#E2E8F0',
+    background: '#F6F2EA',
+    card: '#FFFDF8',
+    text: '#201D1A',
+    border: '#D8D0C5',
     notification: '#B61722',
   },
 };
@@ -65,11 +69,13 @@ export default function RootLayout() {
   const setUser = useAppStore(state => state.setUser);
   const hasSeenOnboarding = useAppStore(state => state.settings.hasSeenOnboarding);
   const theme = useAccentTheme();
+  const dailyNotificationsEnabled = useAppStore(state => state.settings.dailyNotificationsEnabled);
 
   // Initialize the background Sync Engines
   useFirebaseSync();
   useIntegrationSync();
   useCalendarGraduation();
+  useDailyRollover();
 
   // Synchronize Firebase Auth state natively with Zustand Memory
   useEffect(() => {
@@ -80,14 +86,16 @@ export default function RootLayout() {
           email: firebaseUser.email,
           displayName: firebaseUser.displayName,
         });
+        void syncRevenueCatUser(firebaseUser.uid);
       } else {
         setUser(null);
+        void syncRevenueCatUser(null);
       }
     });
     return subscriber;
   }, []);
 
-  // Synchronize document.documentElement class list with colorScheme on Web
+  // Synchronize document.documentElement class list and dynamic accent CSS vars on Web
   useEffect(() => {
     if (Platform.OS === 'web' && typeof document !== 'undefined') {
       const root = document.documentElement;
@@ -96,83 +104,77 @@ export default function RootLayout() {
       } else {
         root.classList.remove('dark');
       }
+      root.style.setProperty('--color-primary', theme.primary);
+      root.style.setProperty('--color-on-primary', theme.onPrimary);
+      root.style.setProperty('--color-secondary', theme.secondary);
+      root.style.setProperty('--color-on-secondary', theme.onSecondary);
+      root.style.setProperty('--color-tertiary', theme.tertiary);
+      root.style.setProperty('--color-on-tertiary', theme.onTertiary);
     }
-  }, [colorScheme]);
+  }, [colorScheme, theme.primary, theme.onPrimary, theme.secondary, theme.onSecondary, theme.tertiary, theme.onTertiary]);
+
+  const dynamicThemeVars =
+    Platform.OS !== 'web' && typeof vars === 'function'
+      ? vars({
+          '--color-primary': theme.primary,
+          '--color-on-primary': theme.onPrimary,
+          '--color-secondary': theme.secondary,
+          '--color-on-secondary': theme.onSecondary,
+          '--color-tertiary': theme.tertiary,
+          '--color-on-tertiary': theme.onTertiary,
+        })
+      : undefined;
 
   useEffect(() => {
-    async function configureNotifications() {
-      if (Platform.OS === 'web') return;
-      const { status: existingStatus } = await Notifications.getPermissionsAsync();
-      let finalStatus = existingStatus;
-      if (existingStatus !== 'granted') {
-        const { status } = await Notifications.requestPermissionsAsync();
-        finalStatus = status;
-      }
-      if (finalStatus !== 'granted') return;
-
-      await Notifications.cancelAllScheduledNotificationsAsync();
-
-      await Notifications.scheduleNotificationAsync({
-        content: {
-          title: "🌞 Daily Planning",
-          body: "Set your 8-point capacity limit and pick your Must-Haves.",
-          sound: true,
-        },
-        trigger: {
-          type: Notifications.SchedulableTriggerInputTypes.DAILY,
-          hour: 8,
-          minute: 0,
-        } as any,
-      });
-
-      await Notifications.scheduleNotificationAsync({
-        content: {
-          title: "🌙 Evening Review",
-          body: "Review today's board and archive completed tasks.",
-          sound: true,
-        },
-        trigger: {
-          type: Notifications.SchedulableTriggerInputTypes.DAILY,
-          hour: 20,
-          minute: 0,
-        } as any,
-      });
-    }
-
     async function configureRevenueCat() {
       await initRevenueCat();
     }
 
     if (hasHydrated) {
-      configureNotifications();
       configureRevenueCat();
     }
   }, [hasHydrated]);
 
+  useEffect(() => {
+    if (!hasHydrated) return;
+    void reconcileDailyNotifications(dailyNotificationsEnabled).catch(error => {
+      if (__DEV__) console.warn('Could not reconcile daily reminders:', error);
+    });
+  }, [dailyNotificationsEnabled, hasHydrated]);
+
   if (!hasHydrated) {
-    return <View style={{ flex: 1, backgroundColor: colorScheme === 'dark' ? '#0B0F19' : '#FAFAFC' }} />;
+    return <View style={{ flex: 1, backgroundColor: colorScheme === 'dark' ? '#111315' : '#F6F2EA' }} />;
   }
 
   if (!hasSeenOnboarding) {
     return (
-      <GestureHandlerRootView style={{ flex: 1 }}>
-        <SafeAreaProvider>
-          <PrivacyScreen>
-            <View className={colorScheme === 'dark' ? 'dark flex-1' : 'flex-1'}>
-              <OnboardingPage />
-            </View>
-          </PrivacyScreen>
-        </SafeAreaProvider>
-      </GestureHandlerRootView>
+      <AppErrorBoundary>
+        <GestureHandlerRootView style={{ flex: 1 }}>
+          <SafeAreaProvider initialMetrics={initialWindowMetrics}>
+            <PrivacyScreen>
+              <View
+                className={colorScheme === 'dark' ? 'dark flex-1' : 'flex-1'}
+                style={dynamicThemeVars}
+              >
+                <OnboardingPage />
+              </View>
+            </PrivacyScreen>
+          </SafeAreaProvider>
+        </GestureHandlerRootView>
+      </AppErrorBoundary>
     );
   }
   
   return (
-    <GestureHandlerRootView style={{ flex: 1 }}>
-      <SafeAreaProvider>
-        <PrivacyScreen>
-          <View className={colorScheme === 'dark' ? 'dark flex-1' : 'flex-1'}>
-            <ThemeProvider value={colorScheme === 'dark' ? CustomDarkTheme : CustomDefaultTheme}>
+    <AppErrorBoundary>
+      <GestureHandlerRootView style={{ flex: 1 }}>
+        <SafeAreaProvider initialMetrics={initialWindowMetrics}>
+          <PrivacyScreen>
+            <View
+              className={colorScheme === 'dark' ? 'dark flex-1' : 'flex-1'}
+              style={dynamicThemeVars}
+            >
+              <ThemeProvider value={colorScheme === 'dark' ? CustomDarkTheme : CustomDefaultTheme}>
               <Tabs screenOptions={{
           headerShown: false,
           tabBarActiveTintColor: theme.primary,
@@ -283,11 +285,12 @@ export default function RootLayout() {
           />
           </Tabs>
           <FeedbackPrompt />
+          <UndoToast />
         </ThemeProvider>
         </View>
       </PrivacyScreen>
     </SafeAreaProvider>
     </GestureHandlerRootView>
+    </AppErrorBoundary>
   );
 }
-

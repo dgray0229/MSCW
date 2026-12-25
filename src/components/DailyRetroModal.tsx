@@ -1,6 +1,7 @@
 import React from 'react';
-import { View, Text, Modal, Pressable, TextInput, Share, Clipboard } from 'react-native';
+import { View, Text, Modal, Pressable, TextInput, Share } from 'react-native';
 import { useColorScheme } from '../hooks/use-color-scheme';
+import { copyTextToClipboard } from '../lib/clipboard';
 import { 
   Sparkles, 
   Trophy, 
@@ -17,6 +18,7 @@ import { useAppStore } from '../store';
 import { useAccentTheme } from '../hooks/useAccentTheme';
 import { ConfettiReward, ConfettiRewardRef } from './ConfettiReward';
 import * as Haptics from 'expo-haptics';
+import { BRAND } from '../constants/brand';
 
 interface DailyRetroModalProps {
   visible: boolean;
@@ -95,7 +97,7 @@ export function DailyRetroModal({ visible, onClose, completedMusts, totalMusts, 
     const formattedStartDate = new Date(sprint.startDate).toLocaleDateString([], { month: 'short', day: 'numeric', year: 'numeric' });
     const formattedEndDate = new Date(sprint.endDate).toLocaleDateString([], { month: 'short', day: 'numeric', year: 'numeric' });
     const progressBar = generateProgressBar(sprint.completedPoints, sprint.totalPoints);
-    return `🏆 MSCW SPRINT SCORECARD (Sprint ${sprint.sprintNumber}) 🏆
+    return `🏆 ${BRAND.name.toUpperCase()} SPRINT SCORECARD (Sprint ${sprint.sprintNumber}) 🏆
 📅 Period: ${formattedStartDate} - ${formattedEndDate}
 
 🔥 Sprint Progress
@@ -109,7 +111,7 @@ export function DailyRetroModal({ visible, onClose, completedMusts, totalMusts, 
 "${sprint.notes || 'No retrospective comments logged for this sprint cycle.'}"
 
 --
-Generated with MSCW Productivity App
+Generated with ${BRAND.name} · ${BRAND.descriptor}
     `;
   };
 
@@ -133,7 +135,7 @@ Generated with MSCW Productivity App
     if (settings.hapticsEnabled) {
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     }
-    Clipboard.setString(getScorecardText(sprintScorecard));
+    void copyTextToClipboard(getScorecardText(sprintScorecard));
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);
   };

@@ -186,7 +186,7 @@ describe('FeedbackPrompt System Tests', () => {
     // Modal should render (not null)
     expect(component.toJSON()).not.toBeNull();
     const root = component.root;
-    expect(root.findAllByType(Text).find((t: any) => t.props.children === 'Enjoying MSCW?')).toBeTruthy();
+    expect(root.findAllByType(Text).find((t: any) => t.props.children === 'Enjoying Lithe?')).toBeTruthy();
   });
 
   it('should show the prompt if user has completed at least 1 sprint', () => {
@@ -288,6 +288,11 @@ describe('FeedbackPrompt System Tests', () => {
             totalMusts: 2,
             velocityScore: 80,
           }],
+          user: {
+            uid: 'feedback-user',
+            email: 'feedback@example.com',
+            displayName: 'Feedback User',
+          },
         },
       });
     });

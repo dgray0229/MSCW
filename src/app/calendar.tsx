@@ -16,8 +16,10 @@ import {
   Sparkles,
   CheckSquare,
   AlertTriangle,
-  Square
+  Square,
+  Pencil
 } from 'lucide-react-native';
+import { TaskEditorModal } from '../components/TaskEditorModal';
 
 const PRIORITY_COLORS = {
   must: { text: 'text-primary', bg: 'bg-red-500/10 dark:bg-red-950/40', border: 'border-l-4 border-l-primary' },
@@ -55,6 +57,7 @@ export default function CalendarPage() {
   const [newTaskPoints, setNewTaskPoints] = useState<number>(1);
   const [searchBacklogText, setSearchBacklogText] = useState('');
   const [selectedQuickTags, setSelectedQuickTags] = useState<string[]>([]);
+  const [editingTaskId, setEditingTaskId] = useState<string | null>(null);
 
   // 1. Calendar grid logic (month/year layout)
   const currentYear = currentDate.getFullYear();
@@ -353,12 +356,22 @@ export default function CalendarPage() {
             </View>
           </View>
         </View>
-        <Pressable 
-          onPress={() => handleRemoveFromSchedule(task.id)}
-          className="bg-surface-container-high px-2.5 py-1.5 rounded-xl border border-outline-variant/60 active:scale-95"
-        >
-          <Text className="text-xs font-black text-primary uppercase tracking-widest">Remove</Text>
-        </Pressable>
+        <View className="flex-row items-center gap-1.5">
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={`Edit ${task.title}`}
+            onPress={() => setEditingTaskId(task.id)}
+            className="bg-surface-container-high p-2 rounded-xl border border-outline-variant/60 active:scale-95"
+          >
+            <Pencil size={12} color={isDark ? '#cbd5e1' : '#475569'} />
+          </Pressable>
+          <Pressable 
+            onPress={() => handleRemoveFromSchedule(task.id)}
+            className="bg-surface-container-high px-2.5 py-1.5 rounded-xl border border-outline-variant/60 active:scale-95"
+          >
+            <Text className="text-xs font-black text-primary uppercase tracking-widest">Remove</Text>
+          </Pressable>
+        </View>
       </View>
     );
   };
@@ -482,7 +495,9 @@ export default function CalendarPage() {
           </View>
         </View>
 
-          <View className="flex-1 min-w-[160px] flex-row gap-1">
+        <View className="w-full">
+          <Text className="text-xs font-black text-slate-600 dark:text-slate-350 uppercase tracking-widest mb-2 ml-1">Priority</Text>
+          <View className="flex-row gap-1">
             {(['must', 'should', 'could'] as Priority[]).map(p => (
               <Pressable
                 key={p}
@@ -775,6 +790,11 @@ export default function CalendarPage() {
           {renderBacklogImporter()}
         </ScrollView>
       )}
+      <TaskEditorModal
+        visible={editingTaskId !== null}
+        taskId={editingTaskId}
+        onClose={() => setEditingTaskId(null)}
+      />
     </SafeScreen>
   );
 }

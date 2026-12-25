@@ -1,7 +1,9 @@
 import { Task } from '../types';
+import { checkAndIncrementAiLimit } from './aiLimit';
 
-// Read Gemini API Key from Expo's public environment variables
-const GEMINI_API_KEY = process.env.EXPO_PUBLIC_GEMINI_API_KEY || '';
+// Public clients call a server-side AI proxy; provider secrets must never be bundled.
+const AI_API_URL = process.env.EXPO_PUBLIC_AI_API_URL || '';
+const REMOTE_AI_ENABLED = false;
 
 export interface AIDraftTask {
   title: string;
@@ -13,7 +15,7 @@ export interface AIDraftTask {
 }
 
 const SYSTEM_INSTRUCTION = `
-You are the MSCW Triage Assistant. You help users convert a stream-of-consciousness mental brain-dump (voice transcription or text) into a structured array of actionable tasks.
+You are the Lithe Triage Assistant. You help users convert a stream-of-consciousness mental brain-dump (voice transcription or text) into a structured array of actionable tasks.
 Each task must conform to the following JSON schema:
 {
   "title": "Short, clear action-oriented title",
@@ -35,27 +37,26 @@ Strictly output a valid JSON array of these task objects. Do not include any mar
 export const parseBrainDump = async (text: string): Promise<AIDraftTask[]> => {
   if (!text.trim()) return [];
 
-  // Fallback to local parsing if no API key is configured
-  if (!GEMINI_API_KEY) {
-    console.warn('EXPO_PUBLIC_GEMINI_API_KEY is not defined. Using high-quality sandbox parsing.');
+  // The deterministic local engine keeps the feature available offline.
+  if (!REMOTE_AI_ENABLED || !AI_API_URL) {
+    return generateMockTasks(text);
+  }
+
+  // Enforce daily rate limit checks
+  const limitCheck = checkAndIncrementAiLimit();
+  if (!limitCheck.allowed) {
+    console.warn('Daily AI request limit reached. Utilizing fallback sandbox parsing.');
     return generateMockTasks(text);
   }
 
   try {
-    const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${GEMINI_API_KEY}`;
-    const response = await fetch(url, {
+    const response = await fetch(AI_API_URL, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        contents: [
-          {
-            role: 'user',
-            parts: [{ text: `${SYSTEM_INSTRUCTION}\n\nUser Input:\n"${text}"` }],
-          },
-        ],
-        generationConfig: {
-          responseMimeType: 'application/json',
-        },
+        operation: 'parseBrainDump',
+        input: text,
+        systemInstruction: SYSTEM_INSTRUCTION,
       }),
     });
 
@@ -64,7 +65,7 @@ export const parseBrainDump = async (text: string): Promise<AIDraftTask[]> => {
     }
 
     const data = await response.json();
-    const responseText = data.candidates?.[0]?.content?.parts?.[0]?.text;
+    const responseText = typeof data.output === 'string' ? data.output : JSON.stringify(data.output);
     
     if (!responseText) {
       throw new Error('No content returned from Gemini');
@@ -82,7 +83,7 @@ export const parseBrainDump = async (text: string): Promise<AIDraftTask[]> => {
 };
 
 const DECONSTRUCT_SYSTEM_INSTRUCTION = `
-You are the FocusMust Task Deconstructor. You help users break down a complex task into a checklist of clear, actionable, bite-sized micro-steps.
+You are the Lithe Task Deconstructor. You help users break down a complex task into a checklist of clear, actionable, bite-sized micro-steps.
 Each step should take between 15 minutes to 2 hours.
 Keep the subtasks highly practical, action-oriented, and focused.
 Based on the task title and the Fibonacci complexity points (1, 2, 3, 5, or 8 points, representing roughly the time weight where 1 is ~15m-1h, and 8 is a full epic day):
@@ -103,27 +104,25 @@ Strictly return a valid JSON array of strings. Do not include any markdown, trip
 export const deconstructTask = async (title: string, points: number): Promise<string[]> => {
   if (!title.trim()) return [];
 
-  // Fallback to local parsing if no API key is configured
-  if (!GEMINI_API_KEY) {
-    console.warn('EXPO_PUBLIC_GEMINI_API_KEY is not defined. Using high-quality sandbox task deconstruction.');
+  if (!REMOTE_AI_ENABLED || !AI_API_URL) {
+    return generateMockSubtasks(title, points);
+  }
+
+  // Enforce daily rate limit checks
+  const limitCheck = checkAndIncrementAiLimit();
+  if (!limitCheck.allowed) {
+    console.warn('Daily AI request limit reached. Utilizing fallback task deconstruction.');
     return generateMockSubtasks(title, points);
   }
 
   try {
-    const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${GEMINI_API_KEY}`;
-    const response = await fetch(url, {
+    const response = await fetch(AI_API_URL, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        contents: [
-          {
-            role: 'user',
-            parts: [{ text: `${DECONSTRUCT_SYSTEM_INSTRUCTION}\n\nTask: "${title}" (${points} Fibonacci Complexity Points)` }],
-          },
-        ],
-        generationConfig: {
-          responseMimeType: 'application/json',
-        },
+        operation: 'deconstructTask',
+        input: { title, points },
+        systemInstruction: DECONSTRUCT_SYSTEM_INSTRUCTION,
       }),
     });
 
@@ -132,7 +131,7 @@ export const deconstructTask = async (title: string, points: number): Promise<st
     }
 
     const data = await response.json();
-    const responseText = data.candidates?.[0]?.content?.parts?.[0]?.text;
+    const responseText = typeof data.output === 'string' ? data.output : JSON.stringify(data.output);
     
     if (!responseText) {
       throw new Error('No content returned from Gemini');

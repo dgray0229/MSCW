@@ -1,9 +1,79 @@
 import { useAppStore } from '../store';
-import { Task } from '../types';
 import * as Notifications from 'expo-notifications';
 import { Platform } from 'react-native';
 import * as Calendar from 'expo-calendar';
 import { GoogleSignin } from '@react-native-google-signin/google-signin';
+import {
+  getCachedGoogleWebAccessToken,
+  requestGoogleWebAccessToken,
+  revokeGoogleWebAccessToken,
+} from './webGoogleOAuth';
+
+const GOOGLE_TASKS_SCOPE = 'https://www.googleapis.com/auth/tasks';
+const GOOGLE_CALENDAR_SCOPE = 'https://www.googleapis.com/auth/calendar.events';
+const CALENDAR_BLOCK_MINUTES = 60;
+const SLOT_STEP_MINUTES = 30;
+
+type BusyCalendarEvent = {
+  title?: string;
+  startDate?: string | Date;
+  endDate?: string | Date;
+};
+
+function taskDateFromScheduledDate(scheduledDate?: string): Date {
+  const localDate = scheduledDate?.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (localDate) {
+    return new Date(Number(localDate[1]), Number(localDate[2]) - 1, Number(localDate[3]));
+  }
+  return scheduledDate ? new Date(scheduledDate) : new Date();
+}
+
+function findAvailableTaskBlock(
+  taskDate: Date,
+  preferredHour: number,
+  busyEvents: BusyCalendarEvent[]
+): { startDate: Date; endDate: Date } {
+  const dayEnd = new Date(taskDate);
+  dayEnd.setHours(23, 59, 59, 999);
+
+  for (let offsetMinutes = 0; ; offsetMinutes += SLOT_STEP_MINUTES) {
+    const startDate = new Date(taskDate);
+    startDate.setHours(preferredHour, offsetMinutes, 0, 0);
+    const endDate = new Date(startDate.getTime() + CALENDAR_BLOCK_MINUTES * 60_000);
+    if (endDate > dayEnd) break;
+
+    const overlapsBusyEvent = busyEvents.some(event => {
+      if (!event.startDate || !event.endDate) return false;
+      const eventStart = new Date(event.startDate);
+      const eventEnd = new Date(event.endDate);
+      return eventStart < endDate && eventEnd > startDate;
+    });
+    if (!overlapsBusyEvent) return { startDate, endDate };
+  }
+
+  const startDate = new Date(taskDate);
+  startDate.setHours(preferredHour, 0, 0, 0);
+  return {
+    startDate,
+    endDate: new Date(startDate.getTime() + CALENDAR_BLOCK_MINUTES * 60_000),
+  };
+}
+
+async function getGoogleAccessTokenForSync(scopes: string[]): Promise<string> {
+  if (Platform.OS === 'web') {
+    const token = getCachedGoogleWebAccessToken(scopes);
+    if (!token) throw new Error('Google authorization expired. Reconnect from Settings to continue syncing.');
+    return token;
+  }
+
+  let tokens = await GoogleSignin.getTokens();
+  if (!tokens.accessToken) {
+    await GoogleSignin.signInSilently();
+    tokens = await GoogleSignin.getTokens();
+  }
+  if (!tokens.accessToken) throw new Error('Google session expired. Reconnect from Settings to continue syncing.');
+  return tokens.accessToken;
+}
 
 export interface IntegrationLog {
   id: string;
@@ -36,7 +106,7 @@ export function logIntegrationEvent(
 }
 
 /**
- * Main Integration Manager for MSCW App
+ * Main integration manager for the app.
  * Connects directly to Google Tasks API, Apple Reminders, and Native Device Calendars.
  */
 export const IntegrationManager = {
@@ -48,14 +118,10 @@ export const IntegrationManager = {
     
     try {
       if (Platform.OS === 'web') {
-        // Safe mock fallback for Web environments
-        await new Promise((resolve) => setTimeout(resolve, 1000));
+        await requestGoogleWebAccessToken([GOOGLE_TASKS_SCOPE]);
         const store = useAppStore.getState();
-        store.updateSettings({ 
-          googleTasksConnected: true,
-          googleTaskListId: 'web-mock-tasks-list'
-        });
-        logIntegrationEvent('google_tasks', 'success', 'Google Tasks connected successfully (Simulator Mode).');
+        store.updateSettings({ googleTasksConnected: true, googleTaskListId: null });
+        logIntegrationEvent('google_tasks', 'success', 'Google account successfully authenticated. Connection active.');
         await this.syncIntegrations(true);
         return true;
       }
@@ -63,7 +129,7 @@ export const IntegrationManager = {
       // Native Google OAuth Authentication
       GoogleSignin.configure({
         webClientId: '515447198418-rlde94lrm4vk6181sm8p7be8cd0u50a0.apps.googleusercontent.com',
-        scopes: ['https://www.googleapis.com/auth/tasks'],
+        scopes: [GOOGLE_TASKS_SCOPE],
       });
       
       await GoogleSignin.hasPlayServices();
@@ -88,6 +154,7 @@ export const IntegrationManager = {
   },
 
   async disconnectGoogleTasks() {
+    if (Platform.OS === 'web') revokeGoogleWebAccessToken();
     const store = useAppStore.getState();
     store.updateSettings({ 
       googleTasksConnected: false,
@@ -104,16 +171,7 @@ export const IntegrationManager = {
     
     try {
       if (Platform.OS !== 'ios') {
-        // Fallback for Web/Android
-        await new Promise((resolve) => setTimeout(resolve, 1000));
-        const store = useAppStore.getState();
-        store.updateSettings({ 
-          appleRemindersConnected: true,
-          appleRemindersListId: 'simulator-mock-reminders-list'
-        });
-        logIntegrationEvent('apple_reminders', 'success', 'Apple Reminders permission granted (Simulator Mode).');
-        await this.syncIntegrations(true);
-        return true;
+        throw new Error('Apple Reminders is only available on iOS. Use Google Tasks on Android or web.');
       }
       
       // Actual iOS reminders permissions
@@ -154,13 +212,13 @@ export const IntegrationManager = {
       const store = useAppStore.getState();
       
       if (Platform.OS === 'web') {
-        await new Promise((resolve) => setTimeout(resolve, 800));
+        await requestGoogleWebAccessToken([GOOGLE_CALENDAR_SCOPE]);
         store.updateSettings({ 
           calendarConnected: true,
-          selectedCalendarId: calendarId || 'web-mock-calendar',
-          selectedCalendarName: calendarName
+          selectedCalendarId: calendarId || 'primary',
+          selectedCalendarName: calendarName || 'Google Calendar'
         });
-        logIntegrationEvent('calendar', 'success', `Successfully integrated with "${calendarName}" (Simulator).`);
+        logIntegrationEvent('calendar', 'success', `Successfully integrated with "${calendarName || 'Google Calendar'}".`);
         await this.syncIntegrations(true);
         return true;
       }
@@ -230,53 +288,30 @@ export const IntegrationManager = {
     // 1. Google Tasks Actual API Sync
     if (googleTasksConnected) {
       try {
-        if (Platform.OS === 'web') {
-          // Web Simulator sync log
-          const syncableTasks = tasks.filter(t => !t.completed && t.status !== 'archive');
-          googleTasksCount = syncableTasks.length;
-          logIntegrationEvent(
-            'google_tasks',
-            'success',
-            `Synced ${googleTasksCount} tasks to Google Tasks (MSCW list) via REST Simulator.`
-          );
-        } else {
-          // Retrieve real Google OAuth access token
-          let tokens = await GoogleSignin.getTokens();
-          let accessToken = tokens.accessToken;
-          
-          if (!accessToken) {
-            // Attempt silent sign-in
-            const user = await GoogleSignin.signInSilently();
-            const newTokens = await GoogleSignin.getTokens();
-            accessToken = newTokens.accessToken;
-          }
-          
-          if (!accessToken) {
-            throw new Error('User Google Sign-In session has expired. Please reconnect in Settings.');
-          }
+          const accessToken = await getGoogleAccessTokenForSync([GOOGLE_TASKS_SCOPE]);
 
           // Fetch user's task lists
-          const listsRes = await fetch('https://tasks.googleapis.com/v1/users/@me/lists', {
+          const listsRes = await fetch('https://tasks.googleapis.com/tasks/v1/users/@me/lists', {
             headers: { Authorization: `Bearer ${accessToken}` }
           });
           if (!listsRes.ok) throw new Error(`Google API responded with error: ${listsRes.statusText}`);
           const listsData = await listsRes.json();
           const lists: any[] = listsData.items || [];
           
-          // Find or create "MSCW" list
+          // Preserve existing legacy lists while creating new lists under the public brand.
           let targetListId = googleTaskListId;
-          let mscwList = lists.find(l => l.title === 'MSCW' || l.id === targetListId);
+          let mscwList = lists.find(l => l.title === 'Lithe' || l.title === 'MSCW' || l.id === targetListId);
           
           if (!mscwList) {
-            const createListRes = await fetch('https://tasks.googleapis.com/v1/users/@me/lists', {
+            const createListRes = await fetch('https://tasks.googleapis.com/tasks/v1/users/@me/lists', {
               method: 'POST',
               headers: {
                 Authorization: `Bearer ${accessToken}`,
                 'Content-Type': 'application/json'
               },
-              body: JSON.stringify({ title: 'MSCW' })
+              body: JSON.stringify({ title: 'Lithe' })
             });
-            if (!createListRes.ok) throw new Error('Failed to create "MSCW" task list on Google account.');
+            if (!createListRes.ok) throw new Error('Failed to create the Lithe task list on Google account.');
             mscwList = await createListRes.json();
           }
           
@@ -284,7 +319,7 @@ export const IntegrationManager = {
           store.updateSettings({ googleTaskListId: targetListId });
 
           // Fetch all remote tasks in target list
-          const remoteTasksRes = await fetch(`https://tasks.googleapis.com/v1/lists/${targetListId}/tasks`, {
+          const remoteTasksRes = await fetch(`https://tasks.googleapis.com/tasks/v1/lists/${targetListId}/tasks`, {
             headers: { Authorization: `Bearer ${accessToken}` }
           });
           const remoteTasksData = await remoteTasksRes.json();
@@ -298,7 +333,7 @@ export const IntegrationManager = {
             
             if (!existingRemote && !task.completed) {
               // Create missing Google Task
-              await fetch(`https://tasks.googleapis.com/v1/lists/${targetListId}/tasks`, {
+              const createTaskRes = await fetch(`https://tasks.googleapis.com/tasks/v1/lists/${targetListId}/tasks`, {
                 method: 'POST',
                 headers: {
                   Authorization: `Bearer ${accessToken}`,
@@ -309,10 +344,11 @@ export const IntegrationManager = {
                   notes: `Points: ${task.points || 0} • Priority: ${task.priority.toUpperCase()}`
                 })
               });
+              if (!createTaskRes.ok) throw new Error(`Failed to create Google Task: ${createTaskRes.statusText}`);
               googleTasksCount++;
             } else if (existingRemote && task.completed && existingRemote.status !== 'completed') {
               // Complete task in Google Tasks
-              await fetch(`https://tasks.googleapis.com/v1/lists/${targetListId}/tasks/${existingRemote.id}`, {
+              const updateTaskRes = await fetch(`https://tasks.googleapis.com/tasks/v1/lists/${targetListId}/tasks/${existingRemote.id}`, {
                 method: 'PATCH',
                 headers: {
                   Authorization: `Bearer ${accessToken}`,
@@ -322,6 +358,7 @@ export const IntegrationManager = {
                   status: 'completed'
                 })
               });
+              if (!updateTaskRes.ok) throw new Error(`Failed to update Google Task: ${updateTaskRes.statusText}`);
               googleTasksCount++;
             }
           }
@@ -329,9 +366,8 @@ export const IntegrationManager = {
           logIntegrationEvent(
             'google_tasks',
             'success',
-            `Synced ${googleTasksCount} tasks to Google Tasks (MSCW list).`
+            `Synced ${googleTasksCount} tasks to Google Tasks (Lithe list).`
           );
-        }
       } catch (e: any) {
         console.error("Google Tasks Sync Error:", e);
         logIntegrationEvent('google_tasks', 'error', `Sync failed: ${e.message || e}`);
@@ -342,30 +378,24 @@ export const IntegrationManager = {
     if (appleRemindersConnected) {
       try {
         if (Platform.OS !== 'ios') {
-          // Simulator fallback
-          const syncableTasks = tasks.filter(t => !t.completed && t.status !== 'archive');
-          appleRemindersCount = syncableTasks.length;
-          logIntegrationEvent(
-            'apple_reminders',
-            'success',
-            `Synced ${appleRemindersCount} items to Apple Reminders (MSCW list) via iOS Simulator.`
-          );
+          store.updateSettings({ appleRemindersConnected: false, appleRemindersListId: null });
+          throw new Error('Apple Reminders is only available on iOS.');
         } else {
           // Actual iOS reminders logic using expo-calendar
           const lists = await Calendar.getCalendarsAsync(Calendar.EntityTypes.REMINDER);
           let targetListId = appleRemindersListId;
-          let mscwList = lists.find(l => l.title === 'MSCW' || l.id === targetListId);
+          let mscwList = lists.find(l => l.title === 'Lithe' || l.title === 'MSCW' || l.id === targetListId);
           
           if (!mscwList) {
             const defaultCalendar = await Calendar.getDefaultCalendarAsync();
             const defaultSource = defaultCalendar ? defaultCalendar.source : { id: 'default', name: 'Default', type: 'local' };
             targetListId = await Calendar.createCalendarAsync({
-              title: 'MSCW',
+              title: 'Lithe',
               color: '#b61722',
               entityType: Calendar.EntityTypes.REMINDER,
               sourceId: defaultSource.id,
               source: defaultSource,
-              name: 'MSCW',
+              name: 'Lithe',
               accessLevel: Calendar.CalendarAccessLevel.OWNER,
               ownerAccount: 'personal',
             });
@@ -404,7 +434,7 @@ export const IntegrationManager = {
           logIntegrationEvent(
             'apple_reminders',
             'success',
-            `Synced ${appleRemindersCount} items to Apple Reminders (MSCW list).`
+            `Synced ${appleRemindersCount} items to Apple Reminders (Lithe list).`
           );
         }
       } catch (e: any) {
@@ -419,12 +449,24 @@ export const IntegrationManager = {
         const scheduledTasks = tasks.filter(t => (t.scheduledDate || t.status === 'today') && !t.completed && t.phase);
         calendarCount = scheduledTasks.length;
 
-        // Clean up previous app scheduled local push notifications
+        // Clean up only previous calendar task reminders so daily reminders remain intact
         if (Platform.OS !== 'web') {
           try {
-            await Notifications.cancelAllScheduledNotificationsAsync();
+            if (typeof Notifications.getAllScheduledNotificationsAsync === 'function') {
+              const existingScheduled = await Notifications.getAllScheduledNotificationsAsync();
+              const calendarReminders = existingScheduled.filter(
+                (notification) => notification.content?.data?.litheCalendarReminder
+              );
+              await Promise.all(
+                calendarReminders.map((notification) =>
+                  Notifications.cancelScheduledNotificationAsync(notification.identifier)
+                )
+              );
+            } else {
+              await Notifications.cancelAllScheduledNotificationsAsync();
+            }
           } catch (e) {
-            console.warn("Failed to cancel scheduled notifications:", e);
+            console.warn("Failed to cancel scheduled calendar notifications:", e);
           }
         }
 
@@ -438,40 +480,55 @@ export const IntegrationManager = {
         endSearch.setHours(23, 59, 59, 999);
 
         // Fetch actual native events to avoid duplicate creation
-        let existingNativeEvents: any[] = [];
+        let existingNativeEvents: BusyCalendarEvent[] = [];
         const targetCalId = selectedCalendarId;
         
-        if (Platform.OS !== 'web' && targetCalId) {
+        if (Platform.OS === 'web' && targetCalId) {
+          const accessToken = await getGoogleAccessTokenForSync([GOOGLE_CALENDAR_SCOPE]);
+          const params = new URLSearchParams({
+            timeMin: startSearch.toISOString(),
+            timeMax: endSearch.toISOString(),
+            singleEvents: 'true',
+          });
+          const eventsResponse = await fetch(
+            `https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(targetCalId)}/events?${params}`,
+            { headers: { Authorization: `Bearer ${accessToken}` } }
+          );
+          if (!eventsResponse.ok) throw new Error(`Google Calendar responded with error: ${eventsResponse.statusText}`);
+          const eventsData = await eventsResponse.json();
+          existingNativeEvents = (eventsData.items || [])
+            .filter((event: any) => event.status !== 'cancelled' && event.transparency !== 'transparent')
+            .map((event: any) => ({
+            title: event.summary,
+            startDate: event.start?.dateTime || event.start?.date,
+            endDate: event.end?.dateTime || event.end?.date,
+          }));
+        } else if (targetCalId) {
           try {
-            existingNativeEvents = await Calendar.getEventsAsync([targetCalId], startSearch, endSearch);
+            existingNativeEvents = [...await Calendar.getEventsAsync([targetCalId], startSearch, endSearch)];
           } catch (err) {
             console.warn("Failed to fetch native calendar events:", err);
           }
         }
 
         for (const task of scheduledTasks) {
-          let timeString = '';
           let hour = 9;
-          let minute = 0;
 
           if (task.phase === 'morning') {
-            timeString = '09:00 AM';
             hour = 9;
           } else if (task.phase === 'afternoon') {
-            timeString = '02:00 PM';
             hour = 14;
           } else if (task.phase === 'evening') {
-            timeString = '07:00 PM';
             hour = 19;
           }
 
           // Determine the specific scheduled date for this task
-          const taskDate = task.scheduledDate ? new Date(task.scheduledDate) : new Date();
+          const taskDate = taskDateFromScheduledDate(task.scheduledDate);
 
           // Create calendar event if it doesn't exist on that day
           const eventExists = existingNativeEvents.some(ne => {
             const sameTitle = ne.title === task.title;
-            if (!sameTitle) return false;
+            if (!sameTitle || !ne.startDate) return false;
             
             const eventStart = new Date(ne.startDate);
             const taskDateLocal = new Date(taskDate);
@@ -479,20 +536,44 @@ export const IntegrationManager = {
                    eventStart.getMonth() === taskDateLocal.getMonth() &&
                    eventStart.getDate() === taskDateLocal.getDate();
           });
+
+          const { startDate, endDate } = findAvailableTaskBlock(taskDate, hour, existingNativeEvents);
+          const timeString = startDate.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
           
-          if (!eventExists && Platform.OS !== 'web' && targetCalId) {
-            const startDate = new Date(taskDate);
-            startDate.setHours(hour, 0, 0, 0);
-            const endDate = new Date(taskDate);
-            endDate.setHours(hour + 1, 0, 0, 0);
-            
-            await Calendar.createEventAsync(targetCalId, {
-              title: task.title,
-              startDate,
-              endDate,
-              notes: `Points: ${task.points || 0} • Priority: ${task.priority.toUpperCase()}`,
-              timeZone: 'UTC'
-            });
+          if (!eventExists && targetCalId) {
+            if (Platform.OS === 'web') {
+              const accessToken = await getGoogleAccessTokenForSync([GOOGLE_CALENDAR_SCOPE]);
+              const createEventResponse = await fetch(
+                `https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(targetCalId)}/events`,
+                {
+                  method: 'POST',
+                  headers: {
+                    Authorization: `Bearer ${accessToken}`,
+                    'Content-Type': 'application/json',
+                  },
+                  body: JSON.stringify({
+                    summary: task.title,
+                    description: `Points: ${task.points || 0} • Priority: ${task.priority.toUpperCase()}`,
+                    start: { dateTime: startDate.toISOString() },
+                    end: { dateTime: endDate.toISOString() },
+                  }),
+                }
+              );
+              if (!createEventResponse.ok) {
+                throw new Error(`Failed to create Google Calendar event: ${createEventResponse.statusText}`);
+              }
+            } else {
+              const localTimeZone =
+                (typeof Intl !== 'undefined' && Intl.DateTimeFormat().resolvedOptions().timeZone) || 'UTC';
+              await Calendar.createEventAsync(targetCalId, {
+                title: task.title,
+                startDate,
+                endDate,
+                notes: `Points: ${task.points || 0} • Priority: ${task.priority.toUpperCase()}`,
+                timeZone: localTimeZone
+              });
+            }
+            existingNativeEvents.push({ title: task.title, startDate, endDate });
           }
 
           const dateStr = taskDate.toLocaleDateString([], { month: 'short', day: 'numeric', year: 'numeric' });
@@ -506,7 +587,7 @@ export const IntegrationManager = {
           if (Platform.OS !== 'web') {
             try {
               const notificationDate = new Date(taskDate);
-              notificationDate.setHours(hour, minute, 0, 0);
+              notificationDate.setTime(startDate.getTime());
 
               if (notificationDate.getTime() >= new Date().getTime()) {
                 await Notifications.scheduleNotificationAsync({
@@ -514,6 +595,7 @@ export const IntegrationManager = {
                     title: `📅 Task Scheduled: ${task.title}`,
                     body: `Points: ${task.points || 0} • Priority: ${task.priority.toUpperCase()}`,
                     sound: true,
+                    data: { litheCalendarReminder: true, taskId: task.id },
                   },
                   trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: notificationDate },
                 });

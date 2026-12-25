@@ -147,6 +147,7 @@ jest.mock('lucide-react-native', () => {
     BarChart2: mockIcon('BarChart2'),
     Award: mockIcon('Award'),
     X: mockIcon('X'),
+    SkipForward: mockIcon('SkipForward'),
   };
 });
 
@@ -308,11 +309,7 @@ describe('Zen Focus Session Dashboard & Distraction Logs Tests', () => {
 
     // Toggle active state to start timer
     const root = component.root;
-    const playButton = root.findAll((node: any) => node.props && typeof node.props.onPress === 'function')
-      .find((p: any) => {
-        const textEls = p.findAllByType(Text);
-        return textEls.some((t: any) => t.props.children === '||' || t.props.children === '>');
-      });
+    const playButton = root.findByProps({ testID: 'zen-timer-toggle' });
     
     // Start timer
     act(() => {
@@ -351,5 +348,24 @@ describe('Zen Focus Session Dashboard & Distraction Logs Tests', () => {
     expect(session.focusScore).toBe(0);
 
     jest.useRealTimers();
+  });
+
+  it('respects custom settings.zenDuration for the timer', () => {
+    act(() => {
+      useAppStore.setState({
+        settings: {
+          ...useAppStore.getState().settings,
+          zenDuration: 45,
+        },
+      });
+    });
+
+    let component: any;
+    act(() => {
+      component = TestRenderer.create(<ZenModePage />);
+    });
+
+    const timerText = component.root.findAllByType(Text).find((t: any) => t.props.children === '45:00');
+    expect(timerText).toBeTruthy();
   });
 });

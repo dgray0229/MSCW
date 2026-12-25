@@ -7,6 +7,9 @@ document.addEventListener('DOMContentLoaded', () => {
     mobileMenuToggle.addEventListener('click', () => {
       mainNav.classList.toggle('active');
       mobileMenuToggle.classList.toggle('open');
+      const isOpen = mainNav.classList.contains('active');
+      mobileMenuToggle.setAttribute('aria-expanded', String(isOpen));
+      mobileMenuToggle.setAttribute('aria-label', isOpen ? 'Close navigation menu' : 'Open navigation menu');
       
       // Toggle CSS burger menu states
       const spans = mobileMenuToggle.querySelectorAll('span');
@@ -20,9 +23,9 @@ document.addEventListener('DOMContentLoaded', () => {
         mainNav.style.top = '70px';
         mainNav.style.left = '0';
         mainNav.style.right = '0';
-        mainNav.style.backgroundColor = 'rgba(15, 23, 42, 0.95)';
+        mainNav.style.backgroundColor = 'rgba(246, 242, 234, 0.98)';
         mainNav.style.padding = '24px';
-        mainNav.style.borderBottom = '1px solid rgba(226, 232, 240, 0.1)';
+        mainNav.style.borderBottom = '1px solid rgba(110, 101, 93, 0.22)';
         mainNav.style.alignItems = 'center';
         mainNav.style.gap = '20px';
       } else {
@@ -45,15 +48,21 @@ document.addEventListener('DOMContentLoaded', () => {
       // Collapse all items
       document.querySelectorAll('.accordion-item').forEach(item => {
         item.classList.remove('active');
+        item.querySelector('.accordion-trigger')?.setAttribute('aria-expanded', 'false');
         const panel = item.querySelector('.accordion-panel');
-        if (panel) panel.style.maxHeight = null;
+        if (panel) {
+          panel.style.maxHeight = null;
+          panel.setAttribute('aria-hidden', 'true');
+        }
       });
       
       // If the clicked item was not active, expand it
       if (!isActive) {
         currentItem.classList.add('active');
+        trigger.setAttribute('aria-expanded', 'true');
         const panel = currentItem.querySelector('.accordion-panel');
         if (panel) {
+          panel.setAttribute('aria-hidden', 'false');
           panel.style.maxHeight = panel.scrollHeight + 'px';
         }
       }
@@ -126,7 +135,6 @@ document.addEventListener('DOMContentLoaded', () => {
     const scrollPos = calcTasksList.scrollTop;
     
     // Clear list but retain empty state if needed
-    const emptyStateHTML = calcEmptyState.outerHTML;
     calcTasksList.innerHTML = '';
     calcTasksList.appendChild(calcEmptyState);
 

@@ -5,9 +5,14 @@ import { SafeScreen } from '../components/SafeScreen';
 import { ArchiveRestore, Trash2, ArrowLeft, ArchiveX } from 'lucide-react-native';
 import * as Haptics from 'expo-haptics';
 import { useRouter } from 'expo-router';
+import { AuthGate } from '../components/AuthGate';
+import { useAccentTheme } from '../hooks/useAccentTheme';
+import { useColorScheme } from '../hooks/use-color-scheme';
 
 export default function ArchivePage() {
   const router = useRouter();
+  const theme = useAccentTheme();
+  const isDark = useColorScheme() === 'dark';
   const tasks = useAppStore(state => state.tasks);
   const updateTask = useAppStore(state => state.updateTask);
   const deleteTask = useAppStore(state => state.deleteTask);
@@ -35,10 +40,16 @@ export default function ArchivePage() {
   };
 
   return (
-    <SafeScreen className="flex-1 bg-background relative">
+    <AuthGate
+      title="Unlock Historical Archive"
+      description="Review completed sprint items and Won't-Have records to maintain a clean, high-performance backlog."
+      icon={ArchiveRestore}
+      isPremiumOnly={true}
+    >
+      <SafeScreen className="flex-1 bg-background relative" scrollable={false}>
       <View className="flex-row items-center justify-between p-4 border-b border-outline-variant/30">
         <Pressable onPress={() => router.back()} className="p-2 -ml-2 rounded-full active:bg-surface-container-high">
-          <ArrowLeft size={24} color="#191c20" />
+          <ArrowLeft size={24} color={isDark ? '#f8fafc' : '#191c20'} />
         </Pressable>
         <Text className="text-xl font-black text-on-surface tracking-tight">Archive</Text>
         <View className="w-10" />
@@ -79,7 +90,7 @@ export default function ArchivePage() {
                   onPress={() => handleRestore(task.id)}
                   className="bg-primary-container px-4 py-2 rounded-xl flex-row items-center gap-2 active:opacity-80"
                 >
-                  <ArchiveRestore size={16} color="#b61722" />
+                  <ArchiveRestore size={16} color={theme.primary} />
                   <Text className="text-primary font-bold text-sm">Restore</Text>
                 </Pressable>
                 
@@ -106,5 +117,6 @@ export default function ArchivePage() {
         )}
       </ScrollView>
     </SafeScreen>
+    </AuthGate>
   );
 }

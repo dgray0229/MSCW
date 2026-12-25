@@ -233,6 +233,7 @@ describe('Option 4: Task Decay & Sprint Friction Premium Upgrades Tests', () => 
           sprintStartDate: new Date().toISOString(),
           sprintLengthDays: 7,
           sprints: [],
+          user: { uid: 'test-uid', email: 'test@example.com', displayName: 'Test User' },
         },
       });
     });

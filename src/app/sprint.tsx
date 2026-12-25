@@ -2,18 +2,30 @@ import React, { useMemo, useState } from 'react';
 import { View, Text, Pressable, ScrollView } from 'react-native';
 import { useAppStore } from '../store';
 import { SafeScreen } from '../components/SafeScreen';
-import { LayoutDashboard, ArrowLeftRight, Sparkles, ChevronRight } from 'lucide-react-native';
+import { LayoutDashboard, ArrowLeftRight, Sparkles, ChevronRight, Pencil } from 'lucide-react-native';
 import { Task } from '../types';
 import * as Haptics from 'expo-haptics';
 import { useAccentTheme } from '../hooks/useAccentTheme';
 import { AISprintArchitectDrawer } from '../components/AISprintArchitectDrawer';
+import { TaskEditorModal } from '../components/TaskEditorModal';
 import { useColorScheme } from '../hooks/use-color-scheme';
 import { AdaptiveGlass } from '../components/ui/AdaptiveGlass';
 import { getSmartCapacityRecommendation } from '../lib/aiPlanner';
+import { AuthGate } from '../components/AuthGate';
 
 const PRIORITY_ORDER = { must: 0, should: 1, could: 2, wont: 3, unsorted: 4 };
 
-const SprintItem = React.memo(function SprintItem({ task, updateTask, theme }: { task: Task, updateTask: (id: string, updates: Partial<Task>) => void, theme: any }) {
+const SprintItem = React.memo(function SprintItem({
+  task,
+  updateTask,
+  onEdit,
+  theme,
+}: {
+  task: Task;
+  updateTask: (id: string, updates: Partial<Task>) => void;
+  onEdit: (id: string) => void;
+  theme: any;
+}) {
   const colorScheme = useColorScheme();
   const isDark = colorScheme === 'dark';
 
@@ -76,6 +88,14 @@ const SprintItem = React.memo(function SprintItem({ task, updateTask, theme }: {
             ) : null}
           </View>
         </View>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={`Edit ${task.title}`}
+          onPress={() => onEdit(task.id)}
+          className="p-2 rounded-xl bg-slate-200/40 dark:bg-slate-800/40 active:opacity-70"
+        >
+          <Pencil size={14} color={isDark ? '#e2e8f0' : '#475569'} />
+        </Pressable>
       </View>
 
       <View className="flex-row items-center gap-2 pt-2 border-t border-slate-200/20 dark:border-slate-800/20">
@@ -109,6 +129,7 @@ export default function SprintPage() {
   const updateTask = useAppStore(state => state.updateTask);
   
   const [isArchitectOpen, setIsArchitectOpen] = useState(false);
+  const [editingTaskId, setEditingTaskId] = useState<string | null>(null);
 
   const tasks = useMemo(() => {
     return allTasks
@@ -136,7 +157,12 @@ export default function SprintPage() {
   const progressPercent = Math.min(100, recommendation.percentage);
 
   return (
-    <SafeScreen className="flex-1 bg-background" scrollable={false}>
+    <AuthGate
+      title="Unlock Sprint Backlog"
+      description="Plan your sprints, balance load capacity, and decompose tasks using the local Sprint Architect."
+      icon={LayoutDashboard}
+    >
+      <SafeScreen className="flex-1 bg-background" scrollable={false}>
       <View className="px-6 pt-6 pb-4">
         <Text className="text-4xl font-black text-on-surface tracking-tight">Sprint Backlog</Text>
         <View className="flex-row items-center gap-2 mt-1.5">
@@ -183,7 +209,7 @@ export default function SprintPage() {
           {recommendation.level === 'danger' && (
             <View className="mt-2">
               <Text className="text-[10px] font-black uppercase tracking-wider" style={{ color: theme.primary }}>
-                ⚠️ Overcommitted! Consider deferring items or assigning them to Won't-Have.
+                {"⚠️ Overcommitted! Consider deferring items or assigning them to Won't-Have."}
               </Text>
             </View>
           )}
@@ -215,7 +241,7 @@ export default function SprintPage() {
                 <Sparkles size={18} color={theme.primary} />
               </View>
               <View className="flex-1">
-                <Text className="text-xs font-black uppercase tracking-widest" style={{ color: theme.primary }}>AI Sprint Architect Coach</Text>
+                <Text className="text-xs font-black uppercase tracking-widest" style={{ color: theme.primary }}>Sprint Architect</Text>
                 <Text className="text-xs text-on-surface-variant dark:text-slate-200 mt-1 font-medium leading-relaxed">
                   Decompose high-point friction tasks into smart, bite-sized daily execution goals.
                 </Text>
@@ -228,9 +254,9 @@ export default function SprintPage() {
 
       <ScrollView className="flex-1 px-6 pt-2" showsVerticalScrollIndicator={false}>
         {tasks.length > 0 ? (
-          <View className="pb-12">
+          <View className="pb-24">
             {tasks.map(task => (
-              <SprintItem key={task.id} task={task} updateTask={updateTask} theme={theme} />
+              <SprintItem key={task.id} task={task} updateTask={updateTask} onEdit={setEditingTaskId} theme={theme} />
             ))}
           </View>
         ) : (
@@ -261,6 +287,12 @@ export default function SprintPage() {
         isOpen={isArchitectOpen} 
         onClose={() => setIsArchitectOpen(false)} 
       />
+      <TaskEditorModal
+        visible={editingTaskId !== null}
+        taskId={editingTaskId}
+        onClose={() => setEditingTaskId(null)}
+      />
     </SafeScreen>
+    </AuthGate>
   );
 }

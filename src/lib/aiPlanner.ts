@@ -1,6 +1,7 @@
 import { Task, AppSettings } from '../types';
 
-const GEMINI_API_KEY = process.env.EXPO_PUBLIC_GEMINI_API_KEY || '';
+const AI_API_URL = process.env.EXPO_PUBLIC_AI_API_URL || '';
+const REMOTE_AI_ENABLED = false;
 
 export interface CapacityGuardianAlert {
   level: 'success' | 'warning' | 'danger';
@@ -21,6 +22,8 @@ export interface OverflowRecommendation {
   action: 'backlog' | 'defer' | 'keep';
   reason: string;
 }
+
+import { checkAndIncrementAiLimit } from './aiLimit';
 
 const SOUNDSCAPES = [
   { id: 'rain', name: 'Heavy Rain', uri: 'https://cdn.freesound.org/previews/515/515286_11306359-lq.mp3' },
@@ -190,12 +193,12 @@ export async function generateDailyCoachRetrospective(
   const missedSummaries = uncompletedTasks.map(t => `[${t.priority.toUpperCase()}] ${t.title} (${t.points || 0} pts, ${t.type || 'Feature'})`).join(', ');
 
   const systemInstruction = `
-You are the MSCW Daily Coach, an encouraging personal productivity chief of staff. 
+You are the Lithe Daily Coach, an encouraging guide for realistic daily capacity.
 You provide highly tailored, analytical, and supportive retrospective coaching to help users master cognitive constraints (e.g. the 8-point limit) and celebrate progress.
 
 Write exactly 3 or 4 concise, impactful sentences (styled in professional, conversational markdown) analyzing the user's performance today.
 Strictly adhere to the following:
-1. DO NOT refer to Google or Gemini. Speak directly as the MSCW Coach.
+1. DO NOT refer to Google or Gemini. Speak directly as the Lithe Coach.
 2. Structure your review with short paragraphs and bullet points.
 3. Be supportive and analytical: celebrate completed Must-Haves, acknowledge when they stayed within their capacity limit, and suggest how to deal with rollover tasks.
 4. Keep the entire response under 150 words. Format cleanly using bold/italic tags where appropriate.
@@ -209,23 +212,25 @@ Today's metrics:
 - Discipline Streak: ${streak} days
 `;
 
-  if (!GEMINI_API_KEY) {
-    console.warn('No Gemini API Key defined. Utilizing high-fidelity client-side retro coach engine.');
+  if (!REMOTE_AI_ENABLED || !AI_API_URL) {
+    return generateLocalRetroFeedback(completedTasks, uncompletedTasks, completedPoints, missedPoints, streak, settings.dailyCapacity);
+  }
+
+  // Enforce daily rate limit checks
+  const limitCheck = checkAndIncrementAiLimit();
+  if (!limitCheck.allowed) {
+    console.warn('Daily AI request limit reached. Utilizing fallback local retrospective coach.');
     return generateLocalRetroFeedback(completedTasks, uncompletedTasks, completedPoints, missedPoints, streak, settings.dailyCapacity);
   }
 
   try {
-    const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${GEMINI_API_KEY}`;
-    const response = await fetch(url, {
+    const response = await fetch(AI_API_URL, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        contents: [
-          {
-            role: 'user',
-            parts: [{ text: `${systemInstruction}\n\nUser Performance metrics:\n${userInput}` }],
-          },
-        ],
+        operation: 'dailyRetrospective',
+        input: userInput,
+        systemInstruction,
       }),
     });
 
@@ -234,7 +239,7 @@ Today's metrics:
     }
 
     const data = await response.json();
-    const reviewText = data.candidates?.[0]?.content?.parts?.[0]?.text;
+    const reviewText = data.output;
     
     if (!reviewText) throw new Error('No coach content returned');
     return reviewText.trim();

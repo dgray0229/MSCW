@@ -10,6 +10,7 @@ import {
   Platform
 } from 'react-native';
 import { useColorScheme } from '../hooks/use-color-scheme';
+import { useAccentTheme } from '../hooks/useAccentTheme';
 import Animated, { 
   FadeIn, 
   FadeOut, 
@@ -46,6 +47,7 @@ export function AITriageDrawer({ visible, onClose }: AITriageDrawerProps) {
   const addTask = useAppStore(state => state.addTask);
   const colorScheme = useColorScheme();
   const isDark = colorScheme === 'dark';
+  const theme = useAccentTheme();
   
   const [inputText, setInputText] = useState('');
   const [isLoading, setIsLoading] = useState(false);
@@ -116,6 +118,20 @@ export function AITriageDrawer({ visible, onClose }: AITriageDrawerProps) {
   const handleImportAll = () => {
     if (draftTasks.length === 0) return;
     
+    const currentTasksCount = useAppStore.getState().tasks.length;
+    if (currentTasksCount + draftTasks.length > 250) {
+      if (useAppStore.getState().settings.hapticsEnabled) {
+        Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
+      }
+      const { Alert } = require('react-native');
+      Alert.alert(
+        "Import Limit Exceeded",
+        `Importing these ${draftTasks.length} tasks would exceed the maximum task storage limit of 250 tasks (currently you have ${currentTasksCount} tasks). Please delete archived tasks first in Settings -> View Archive.`,
+        [{ text: "OK" }]
+      );
+      return;
+    }
+
     if (useAppStore.getState().settings.hapticsEnabled) {
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     }
@@ -174,9 +190,9 @@ export function AITriageDrawer({ visible, onClose }: AITriageDrawerProps) {
           <View className="flex-row justify-between items-center mb-4">
             <View className="flex-row items-center gap-2">
               <View className="bg-primary/10 p-2 rounded-2xl">
-                <Sparkles size={20} color="#b61722" />
+                <Sparkles size={20} color={theme.primary} />
               </View>
-              <Text className="text-2xl font-black text-on-surface tracking-tight">AI Triage Assistant</Text>
+              <Text className="text-2xl font-black text-on-surface tracking-tight">Smart Triage Assistant</Text>
             </View>
             <Pressable 
               onPress={onClose}
@@ -192,7 +208,7 @@ export function AITriageDrawer({ visible, onClose }: AITriageDrawerProps) {
             <View className="gap-6">
               <View>
                 <Text className="text-slate-500 dark:text-slate-400 font-medium text-xs leading-relaxed mb-4">
-                  Brain dump your tasks below. Write or speak naturally, and your AI assistant will instantly organize them into your backlog.
+                  Brain dump your tasks below. Write or speak naturally, and the local organizer will structure them for your backlog.
                 </Text>
                 
                 <View className="relative">
@@ -201,11 +217,19 @@ export function AITriageDrawer({ visible, onClose }: AITriageDrawerProps) {
                     onChangeText={setInputText}
                     multiline
                     numberOfLines={6}
+                    maxLength={1000}
                     placeholder="e.g. I must fix that login layout bug ASAP since iOS is crashing (takes 1 hour). I should also refactor the user profile settings, that's heavy, maybe 5 points. If I have time I could style the dark mode switch."
                     placeholderTextColor={isDark ? '#94A3B8' : '#64748B'}
-                    className="w-full bg-surface-container rounded-3xl p-5 text-on-surface text-sm border border-outline-variant/40 min-h-[160px] text-left align-top font-medium"
+                    className="w-full bg-surface-container rounded-3xl p-5 text-on-surface text-sm border border-outline-variant/40 min-h-[160px] text-left align-top font-medium pb-8"
                     textAlignVertical="top"
                   />
+                  
+                  {/* Character Counter */}
+                  {!isLoading && (
+                    <Text className="absolute bottom-3 right-5 text-[10px] font-black text-slate-500/70 dark:text-slate-400/70 tracking-widest uppercase">
+                      {inputText.length} / 1000
+                    </Text>
+                  )}
                   
                   {/* Waveforms & Loading Indicators */}
                   {isLoading && (
@@ -218,7 +242,7 @@ export function AITriageDrawer({ visible, onClose }: AITriageDrawerProps) {
                         </View>
                       </View>
                       <Text className="font-black text-primary text-sm uppercase tracking-widest animate-pulse mt-2">
-                        AI Orchestration Engine active…
+                        Local organization engine active…
                       </Text>
                     </View>
                   )}
@@ -246,9 +270,9 @@ export function AITriageDrawer({ visible, onClose }: AITriageDrawerProps) {
             /* Phase 2: Review Parsed Cards */
             <View className="max-h-[80%] gap-4">
               <View className="flex-row justify-between items-center">
-                <Text className="text-xs font-black text-slate-500 dark:text-slate-400 uppercase tracking-widest">Parsed AI Drafts ({draftTasks.length})</Text>
+                <Text className="text-xs font-black text-slate-500 dark:text-slate-400 uppercase tracking-widest">Structured Drafts ({draftTasks.length})</Text>
                 <Pressable onPress={handleReset} className="flex-row items-center gap-1 active:opacity-50">
-                  <ArrowRightLeft size={12} color="#b61722" />
+                  <ArrowRightLeft size={12} color={theme.primary} />
                   <Text className="text-primary font-bold text-xs">Redo Dump</Text>
                 </Pressable>
               </View>

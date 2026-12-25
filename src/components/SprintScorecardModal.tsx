@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
-import { View, Text, Modal, Pressable, Share, Clipboard, Platform } from 'react-native';
+import { View, Text, Modal, Pressable, Share, Platform } from 'react-native';
 import { useColorScheme } from '../hooks/use-color-scheme';
+import { copyTextToClipboard } from '../lib/clipboard';
 import { 
   X, 
   Share2, 
@@ -17,6 +18,7 @@ import Animated, { FadeInDown, ZoomIn } from 'react-native-reanimated';
 import { useAccentTheme } from '../hooks/useAccentTheme';
 import { AdaptiveGlass } from './ui/AdaptiveGlass';
 import * as Haptics from 'expo-haptics';
+import { BRAND } from '../constants/brand';
 
 interface SprintData {
   id: string;
@@ -48,7 +50,7 @@ export function SprintScorecardModal({ visible, onClose, sprint, hapticsEnabled 
 
   // Generate ASCII progress bar
   const generateProgressBar = (completed: number, total: number) => {
-    if (total === 0) return '░░░░░░░5░░░░░░░';
+    if (total === 0) return '░░░░░░░░░░░░░░░';
     const totalBlocks = 15;
     const filledBlocks = Math.round((completed / total) * totalBlocks);
     const emptyBlocks = totalBlocks - filledBlocks;
@@ -61,7 +63,7 @@ export function SprintScorecardModal({ visible, onClose, sprint, hapticsEnabled 
   // Generate beautiful text representation of the scorecard
   const getScorecardText = () => {
     const progressBar = generateProgressBar(sprint.completedPoints, sprint.totalPoints);
-    return `🏆 MSCW SPRINT SCORECARD (Sprint ${sprint.sprintNumber}) 🏆
+    return `🏆 ${BRAND.name.toUpperCase()} SPRINT SCORECARD (Sprint ${sprint.sprintNumber}) 🏆
 📅 Period: ${formattedStartDate} - ${formattedEndDate}
 
 🔥 Sprint Progress
@@ -75,7 +77,7 @@ export function SprintScorecardModal({ visible, onClose, sprint, hapticsEnabled 
 "${sprint.notes || 'No retrospective comments logged for this sprint cycle.'}"
 
 --
-Generated with MSCW Productivity App
+Generated with ${BRAND.name} · ${BRAND.descriptor}
     `;
   };
 
@@ -99,7 +101,7 @@ Generated with MSCW Productivity App
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     }
     const text = getScorecardText();
-    Clipboard.setString(text);
+    void copyTextToClipboard(text);
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);
   };

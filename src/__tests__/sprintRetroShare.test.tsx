@@ -33,10 +33,12 @@ class ErrorBoundary extends React.Component<{ children: React.ReactNode }, { has
 // Mock Modal directly in react-native
 jest.mock('react-native', () => {
   const rn = jest.requireActual('react-native');
-  rn.Modal = ({ children, visible }: any) => {
+  const MockModal = ({ children, visible }: any) => {
     if (!visible) return null;
     return <rn.View>{children}</rn.View>;
   };
+  MockModal.displayName = 'MockModal';
+  rn.Modal = MockModal;
   return rn;
 });
 
@@ -302,7 +304,7 @@ describe('Sprint Retro Export & Share Cards Tests', () => {
     // Check if Clipboard is called with correct text representation
     expect(clipboardSpy).toHaveBeenCalled();
     const copiedText = clipboardSpy.mock.calls[0][0];
-    expect(copiedText).toContain('🏆 MSCW SPRINT SCORECARD (Sprint 5) 🏆');
+    expect(copiedText).toContain('🏆 LITHE SPRINT SCORECARD (Sprint 5) 🏆');
     expect(copiedText).toContain('████████████░░░');
     expect(copiedText).toContain('Must-Have Tasks Finished: 3/4 (75%)');
     expect(copiedText).toContain('Overall Velocity Score: 80%');
@@ -339,7 +341,7 @@ describe('Sprint Retro Export & Share Cards Tests', () => {
 
     expect(shareSpy).toHaveBeenCalled();
     const sharePayload = shareSpy.mock.calls[0][0];
-    expect(sharePayload.message).toContain('🏆 MSCW SPRINT SCORECARD (Sprint 5) 🏆');
+    expect(sharePayload.message).toContain('🏆 LITHE SPRINT SCORECARD (Sprint 5) 🏆');
     expect(sharePayload.message).toContain('████████████░░░');
     expect(sharePayload.title).toBe('Sprint 5 Scorecard');
 

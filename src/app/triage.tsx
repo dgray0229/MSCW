@@ -12,7 +12,7 @@ import Animated, {
   runOnJS 
 } from 'react-native-reanimated';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
-import { Flame, CheckCircle2, PlusCircle, CloudSnow, Sparkles, ChevronLeft, ChevronRight, ChevronUp, ChevronDown } from 'lucide-react-native';
+import { Flame, CheckCircle2, PlusCircle, CloudSnow, Sparkles, ChevronLeft, ChevronRight, ChevronUp, ChevronDown, RotateCcw } from 'lucide-react-native';
 import { Dimensions } from 'react-native';
 import { useRouter } from 'expo-router';
 import * as Haptics from 'expo-haptics';
@@ -31,6 +31,9 @@ export default function TriagePage() {
   const tasks = allTasks.filter(t => t.status === 'backlog');
   const settings = useAppStore(state => state.settings);
   const updateTask = useAppStore(state => state.updateTask);
+  const undoEntry = useAppStore(state => state.undoEntry);
+  const pushUndoSnapshot = useAppStore(state => state.pushUndoSnapshot);
+  const undoLastAction = useAppStore(state => state.undoLastAction);
   
   const theme = useAccentTheme();
   const colorScheme = useColorScheme();
@@ -64,6 +67,7 @@ export default function TriagePage() {
       }
     }
 
+    pushUndoSnapshot(`Triaged "${activeTask.title}" as ${priority.toUpperCase()}`);
     const status = settings.autoArchiveWontTasks && priority === 'wont' ? 'archive' : 'sprint';
     updateTask(activeTask.id, {
       priority,
@@ -117,10 +121,29 @@ export default function TriagePage() {
 
   return (
     <SafeScreen className="flex-1 bg-background" scrollable={true}>
-      <View className="flex-1 items-center justify-center w-full max-w-md mx-auto py-4 px-4">
-        <Text className="text-xs font-black text-slate-650 dark:text-slate-300 uppercase tracking-widest mb-4">
-          Backlog Triage ({tasks.length} remaining)
-        </Text>
+      <View className="flex-1 items-center justify-center w-full max-w-md mx-auto py-4 px-4 pb-24">
+        <View className="flex-row items-center justify-between w-full mb-4">
+          <Text className="text-xs font-black text-slate-650 dark:text-slate-300 uppercase tracking-widest">
+            Backlog Triage ({tasks.length} remaining)
+          </Text>
+          {undoEntry ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={`Undo last triage: ${undoEntry.label}`}
+              onPress={() => {
+                if (settings.hapticsEnabled) Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                undoLastAction();
+              }}
+              className="flex-row items-center gap-1 px-3 py-1 rounded-full border active:opacity-80"
+              style={{ borderColor: theme.primary, backgroundColor: `${theme.primary}15` }}
+            >
+              <RotateCcw size={12} color={theme.primary} />
+              <Text className="text-xs font-black uppercase tracking-wider" style={{ color: theme.primary }}>
+                Undo
+              </Text>
+            </Pressable>
+          ) : null}
+        </View>
         
         {/* Capacity Advisor Dashboard Panel */}
         <AdaptiveGlass
@@ -167,24 +190,44 @@ export default function TriagePage() {
         {/* Triage Deck Card */}
         <TriageCard task={activeTask} onTriage={handleTriage} />
 
-        {/* Swipe Instructions overlay */}
-        <View className="flex-row items-center justify-between w-full px-6 mt-6">
-          <View className="items-center opacity-70">
+        {/* Accessible Tap-to-Triage Controls (also serves as swipe guide) */}
+        <View className="flex-row items-center justify-between gap-2 w-full mt-6">
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={`Triage ${activeTask.title} as Won't-Have`}
+            onPress={() => handleTriage('wont')}
+            className="flex-1 items-center py-3 rounded-2xl border border-outline-variant/40 bg-surface-container-low active:opacity-75"
+          >
             <ChevronLeft color="#64748b" size={20} />
-            <Text className="text-xs font-black uppercase text-slate-650 dark:text-slate-300 mt-1">Won't</Text>
-          </View>
-          <View className="items-center opacity-70">
+            <Text className="text-xs font-black uppercase text-slate-650 dark:text-slate-300 mt-1">{"Won't"}</Text>
+          </Pressable>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={`Triage ${activeTask.title} as Should-Have`}
+            onPress={() => handleTriage('should')}
+            className="flex-1 items-center py-3 rounded-2xl border border-outline-variant/40 bg-surface-container-low active:opacity-75"
+          >
             <ChevronUp color={theme.secondary} size={20} />
-            <Text className="text-xs font-black uppercase text-secondary mt-1">Should</Text>
-          </View>
-          <View className="items-center opacity-70">
+            <Text className="text-xs font-black uppercase mt-1" style={{ color: theme.secondary }}>Should</Text>
+          </Pressable>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={`Triage ${activeTask.title} as Could-Have`}
+            onPress={() => handleTriage('could')}
+            className="flex-1 items-center py-3 rounded-2xl border border-outline-variant/40 bg-surface-container-low active:opacity-75"
+          >
             <ChevronDown color={theme.tertiary} size={20} />
-            <Text className="text-xs font-black uppercase text-tertiary mt-1">Could</Text>
-          </View>
-          <View className="items-center opacity-70">
+            <Text className="text-xs font-black uppercase mt-1" style={{ color: theme.tertiary }}>Could</Text>
+          </Pressable>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={`Triage ${activeTask.title} as Must-Have`}
+            onPress={() => handleTriage('must')}
+            className="flex-1 items-center py-3 rounded-2xl border border-outline-variant/40 bg-surface-container-low active:opacity-75"
+          >
             <ChevronRight color={theme.primary} size={20} />
-            <Text className="text-xs font-black uppercase text-primary mt-1">Must</Text>
-          </View>
+            <Text className="text-xs font-black uppercase mt-1" style={{ color: theme.primary }}>Must</Text>
+          </Pressable>
         </View>
       </View>
     </SafeScreen>
@@ -323,7 +366,7 @@ function TriageCard({ task, onTriage }: { task: any; onTriage: (p: 'must' | 'sho
             style={[{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, borderRadius: 24, justifyContent: 'center', alignItems: 'center', backgroundColor: '#64748b', padding: 24 }, wontStyle]}
           >
             <CloudSnow color="white" size={48} />
-            <Text className="text-white font-black text-2xl mt-3 uppercase tracking-wider">WON'T-HAVE</Text>
+            <Text className="text-white font-black text-2xl mt-3 uppercase tracking-wider">{"WON'T-HAVE"}</Text>
             <Text className="text-white/80 font-bold text-sm mt-1">+0 pts (Moved to Backlog/Archive)</Text>
           </Animated.View>
 
@@ -332,5 +375,4 @@ function TriageCard({ task, onTriage }: { task: any; onTriage: (p: 'must' | 'sho
     </GestureDetector>
   );
 }
-
 

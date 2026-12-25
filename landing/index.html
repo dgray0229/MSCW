@@ -6,24 +6,24 @@
   <meta http-equiv="X-UA-Compatible" content="IE=edge">
   
   <!-- SEO Primary Meta Tags -->
-  <title>FocusMust | Constraint-Driven Agile To-Do List & Priority Board</title>
-  <meta name="description" content="Stop overwhelming yourself with infinite checklists. FocusMust is the personal Agile board that enforces focus with a strict daily 8-point capacity limit, Fibonacci estimation, and Zen Mode.">
-  <meta name="keywords" content="personal MoSCoW prioritization, daily capacity limit, personal Kanban, Agile productivity, Fibonacci task estimation, FocusMust, time block planner, ADHD productivity app">
+  <title>Lithe | Daily Capacity Planner</title>
+  <meta name="description" content="Lithe helps you weigh, remove, and defer tasks until your day holds only a realistic set of high-impact commitments.">
+  <meta name="keywords" content="daily capacity planner, realistic task planner, priority planner, focus planner, MoSCoW prioritization, Fibonacci task estimation, Lithe">
   <meta name="robots" content="index, follow">
-  <link rel="canonical" href="https://focusmust.com">
+  <link rel="canonical" href="https://mscw-e2cee.web.app">
 
   <!-- Open Graph / Facebook -->
   <meta property="og:type" content="website">
-  <meta property="og:url" content="https://focusmust.com">
-  <meta property="og:title" content="FocusMust | Constraint-Driven Agile To-Do List & Priority Board">
-  <meta property="og:description" content="Master daily focus with MoSCoW prioritization and a strict 8-point daily limit. Work smarter, beat burnout, and experience pure flow.">
+  <meta property="og:url" content="https://mscw-e2cee.web.app">
+  <meta property="og:title" content="Lithe | Daily Capacity Planner">
+  <meta property="og:description" content="Less to carry. More that matters. Build a realistic day around your actual capacity.">
   <meta property="og:image" content="assets/app_homepage.png">
 
   <!-- Twitter -->
   <meta property="twitter:card" content="summary_large_image">
-  <meta property="twitter:url" content="https://focusmust.com">
-  <meta property="twitter:title" content="FocusMust | Constraint-Driven Agile To-Do List & Priority Board">
-  <meta property="twitter:description" content="Master daily focus with MoSCoW prioritization and a strict 8-point daily limit. Work smarter, beat burnout, and experience pure flow.">
+  <meta property="twitter:url" content="https://mscw-e2cee.web.app">
+  <meta property="twitter:title" content="Lithe | Daily Capacity Planner">
+  <meta property="twitter:description" content="Less to carry. More that matters. Build a realistic day around your actual capacity.">
   <meta property="twitter:image" content="assets/app_homepage.png">
 
   <!-- Google Fonts -->
@@ -32,17 +32,14 @@
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Outfit:wght@500;600;700;800;900&display=swap" rel="stylesheet">
 
   <!-- Stylesheet -->
-  <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="styles.css?v=launch-20260817">
   
-  <!-- Favicon -->
-  <link rel="icon" type="image/png" href="assets/favicon.png">
-
   <!-- JSON-LD Structured Data Schema Markup -->
   <script type="application/ld+json">
     {
       "@context": "https://schema.org",
       "@type": "SoftwareApplication",
-      "name": "FocusMust",
+      "name": "Lithe",
       "operatingSystem": "iOS, Android, Web",
       "applicationCategory": "ProductivityApplication",
       "offers": {
@@ -50,43 +47,37 @@
         "price": "0.00",
         "priceCurrency": "USD"
       },
-      "aggregateRating": {
-        "@type": "AggregateRating",
-        "ratingValue": "4.9",
-        "ratingCount": "142"
-      },
       "featureList": [
-        "MoSCoW Prioritization (Must, Should, Could, Won't)",
-        "Daily 8-point Capacity Enforcer",
-        "Fibonacci-based Task Estimation",
-        "Zen Mode Deep Focus Guides",
-        "AI Capacity Burnout Guardian",
-        "Bi-directional Google & Apple Calendar Sync",
-        "RevenueCat Subscriptions integration"
+        "Impact-based task prioritization",
+        "Daily capacity planning",
+        "Effort estimation",
+        "Distraction-free focus mode",
+        "Calendar and reminders integrations"
       ]
     }
   </script>
 </head>
 <body>
+  <a class="skip-link" href="#main-content">Skip to main content</a>
 
   <!-- Navigation -->
   <header class="header">
     <div class="container header-container">
       <a href="#" class="logo" id="nav-logo">
         <span class="logo-dot"></span>
-        Focus<span>Must</span>
+        Lithe
       </a>
       <nav class="nav-links" id="main-nav">
         <a href="#features">Features</a>
         <a href="#calculator">Capacity Calculator</a>
-        <a href="#methodology">The Science</a>
+        <a href="#methodology">The Lithe Loop</a>
         <a href="#pricing">Pricing</a>
       </nav>
       <div class="header-actions">
         <a href="#pricing" class="btn btn-secondary btn-sm">Get Premium</a>
-        <a href="https://app.focusmust.com" class="btn btn-primary btn-sm">Launch App</a>
+        <a href="#features" class="btn btn-primary btn-sm">Explore Features</a>
       </div>
-      <button class="menu-toggle" id="mobile-menu-toggle" aria-label="Toggle Navigation Menu">
+      <button class="menu-toggle" id="mobile-menu-toggle" aria-label="Open navigation menu" aria-expanded="false" aria-controls="main-nav">
         <span></span>
         <span></span>
         <span></span>
@@ -95,28 +86,21 @@
   </header>
 
   <!-- Hero Section -->
+  <main id="main-content">
   <section class="hero">
     <div class="container hero-grid">
       <div class="hero-content">
         <div class="hero-badge">
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z"/></svg>
-          The Constraint-Driven Agile Board
+          Daily capacity planner
         </div>
-        <h1 class="hero-title">Stop Making Infinite To-Do Lists. Start Enforcing <span class="text-gradient">Focus.</span></h1>
-        <p class="hero-subtitle">FocusMust is the ultimate personal planner that limits your day to a hard **8-point daily capacity** using Fibonacci task points. Reclaim control of your productivity, conquer your Must-Haves, and prevent burnout.</p>
+        <h1 class="hero-title">Less to carry. <span class="text-gradient">More that matters.</span></h1>
+        <p class="hero-subtitle">Lithe helps you weigh, remove, and defer tasks until your day holds only a realistic set of high-impact commitments.</p>
         <div class="hero-ctas">
-          <a href="https://app.focusmust.com" class="btn btn-primary btn-lg" id="hero-cta-primary">Start Planning Free</a>
-          <a href="#calculator" class="btn btn-outline btn-lg" id="hero-cta-secondary">Try Calculator</a>
+          <a href="#features" class="btn btn-primary btn-lg" id="hero-cta-primary">See How Lithe Works</a>
+          <a href="#calculator" class="btn btn-outline btn-lg" id="hero-cta-secondary">Try Daily Capacity</a>
         </div>
-        <div class="hero-social-proof">
-          <div class="avatars">
-            <span class="avatar" style="background-color: #3b82f6;">DG</span>
-            <span class="avatar" style="background-color: #ec4899;">JD</span>
-            <span class="avatar" style="background-color: #10b981;">AL</span>
-            <span class="avatar" style="background-color: #8b5cf6;">SK</span>
-          </div>
-          <p>Loved by <strong>10,000+</strong> developers, designers, and high-performance builders.</p>
-        </div>
+        <div class="hero-social-proof"><p>A lighter way to choose what deserves today.</p></div>
       </div>
       <div class="hero-visual">
         <div class="mockup-frame">
@@ -124,10 +108,10 @@
             <span class="mockup-dot red"></span>
             <span class="mockup-dot yellow"></span>
             <span class="mockup-dot green"></span>
-            <div class="mockup-url">app.focusmust.com</div>
+            <div class="mockup-url">Lithe Preview</div>
           </div>
           <div class="mockup-content">
-            <img src="assets/dashboard.png" alt="FocusMust Beautiful Dark Mode Dashboard" class="hero-img">
+            <img src="assets/dashboard.png" alt="Lithe daily capacity dashboard" class="hero-img">
           </div>
         </div>
       </div>
@@ -138,8 +122,8 @@
   <section id="features" class="features-section">
     <div class="container">
       <div class="section-header">
-        <h2 class="section-title">Built for High-Velocity Execution</h2>
-        <p class="section-subtitle">Ditch standard text checklists. FocusMust integrates modern software development Agile practices directly into your personal workspace.</p>
+        <h2 class="section-title">A lighter way through the day</h2>
+        <p class="section-subtitle">Lithe helps you separate meaningful work from noise before the noise takes over your schedule.</p>
       </div>
 
       <div class="features-grid">
@@ -148,8 +132,8 @@
           <div class="feature-icon red-glow">
             <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z"/></svg>
           </div>
-          <h3 class="feature-card-title">MoSCoW Prioritization</h3>
-          <p class="feature-card-description">Categorize tasks strictly into **Must-Have**, **Should-Have**, **Could-Have**, or **Won't-Have** columns. Protect your day by tackling only the true non-negotiables.</p>
+          <h3 class="feature-card-title">Choose by Impact</h3>
+          <p class="feature-card-description">Separate Musts from flexible work, then remove low-value tasks from today without losing them.</p>
         </div>
 
         <!-- Feature 2 -->
@@ -157,8 +141,8 @@
           <div class="feature-icon orange-glow">
             <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M8 12h8"/></svg>
           </div>
-          <h3 class="feature-card-title">The Daily 8-Point Constraint</h3>
-          <p class="feature-card-description">You only get **8 Fibonacci points** of total capacity per day. When your capacity bar fills, the app prevents you from adding more. Say goodbye to bloated schedules.</p>
+          <h3 class="feature-card-title">Protect Daily Capacity</h3>
+          <p class="feature-card-description">Weigh effort with simple points and commit only what fits. An honest limit turns an infinite list into a believable day.</p>
         </div>
 
         <!-- Feature 3 -->
@@ -166,8 +150,8 @@
           <div class="feature-icon teal-glow">
             <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
           </div>
-          <h3 class="feature-card-title">AI Capacity Guardian</h3>
-          <p class="feature-card-description">An integrated AI concierge acts as your cognitive shield. It reviews your sprint load, detects high burnout risks, and helps you delegate or schedule overflow tasks.</p>
+          <h3 class="feature-card-title">Capacity Guardian</h3>
+          <p class="feature-card-description">A local planning engine reviews your sprint load, detects high burnout risks, and helps you delegate or schedule overflow tasks.</p>
         </div>
 
         <!-- Feature 4 -->
@@ -187,7 +171,7 @@
     <div class="container calculator-grid">
       <div class="calculator-content">
         <h2 class="section-title">Calculate Your Daily Load</h2>
-        <p class="section-subtitle">Experience the FocusMust philosophy interactively. Create tasks below, assign **Fibonacci points**, and watch how quickly your daily capacity fills up.</p>
+        <p class="section-subtitle">Add work, weigh its effort, and see what actually fits before you commit to the day.</p>
         
         <div class="calculator-stats">
           <div class="stat-box">
@@ -196,7 +180,7 @@
           </div>
           <div class="stat-box">
             <div class="stat-status text-green" id="calc-status-display">Healthy Load</div>
-            <div class="stat-label">AI Guardian Status</div>
+            <div class="stat-label">Guardian Status</div>
           </div>
         </div>
 
@@ -252,25 +236,25 @@
         </div>
       </div>
       <div class="methodology-content">
-        <h2 class="section-title">The Science of Constraint-Driven Planning</h2>
-        <p class="methodology-text">Studies in cognitive psychology reveal that human beings can only maintain active focus on **3 to 4 major tasks** per day. By giving tasks a weight based on complexity (the Fibonacci sequence) and setting a absolute limit of **8 points**, FocusMust aligns with your natural brain constraints.</p>
+        <h2 class="section-title">The Lithe Loop</h2>
+        <p class="methodology-text">Capture what is competing for attention. Weigh impact and effort. Cut or defer what does not deserve today. Commit only what fits, focus deeply, then review and recalibrate.</p>
         <div class="accordion">
           <div class="accordion-item active">
-            <button class="accordion-trigger">Why 8 Points?</button>
-            <div class="accordion-panel">
-              <p>An 8-point limit represents a standardized, fully productive 8-hour workday. In Fibonacci sizing, an 8-point task is a full-day epic, whereas 1-point and 2-point tasks represent brief routines. Limiting to 8 points stops the urge of over-scheduling.</p>
+            <button class="accordion-trigger" aria-expanded="true" aria-controls="capacity-panel">Why a Daily Capacity?</button>
+            <div class="accordion-panel" id="capacity-panel" aria-hidden="false">
+              <p>Capacity makes tradeoffs visible before the day begins. Eight points is the default baseline, and you can recalibrate it as you learn what a realistic day means for you.</p>
             </div>
           </div>
           <div class="accordion-item">
-            <button class="accordion-trigger">The Zeigarnik Effect</button>
-            <div class="accordion-panel">
-              <p>Incomplete tasks linger in our subconscious, causing anxiety and background fatigue. By parking non-negotiable "Won't-Haves" safely in the sprint backlog, FocusMust signals to your brain that they are planned for later, clearing immediate mental RAM.</p>
+            <button class="accordion-trigger" aria-expanded="false" aria-controls="removed-work-panel">Where Does Removed Work Go?</button>
+            <div class="accordion-panel" id="removed-work-panel" aria-hidden="true">
+              <p>Removing a task from today does not have to mean forgetting it. Lithe can defer it to the backlog or archive it when it no longer matters.</p>
             </div>
           </div>
           <div class="accordion-item">
-            <button class="accordion-trigger">AI Capacity Guardian & Burnout Prevention</button>
-            <div class="accordion-panel">
-              <p>When you overload a day, the AI Guardian intervenes. Instead of letting you fail, it acts as a digital advisor, recommending you delegate lesser Could-Haves to clear space for core priorities.</p>
+            <button class="accordion-trigger" aria-expanded="false" aria-controls="guardian-panel">Capacity Guardian & Burnout Prevention</button>
+            <div class="accordion-panel" id="guardian-panel" aria-hidden="true">
+              <p>When you overload a day, the Capacity Guardian recommends delegating lesser Could-Haves to clear space for core priorities.</p>
             </div>
           </div>
         </div>
@@ -283,7 +267,7 @@
     <div class="container">
       <div class="section-header">
         <h2 class="section-title">Clean, Transparent Pricing</h2>
-        <p class="section-subtitle">Start for free. Level up your productivity with full calendar integrations and AI coaching when you are ready.</p>
+        <p class="section-subtitle">Start for free. Level up your productivity with full calendar integrations and local planning guidance when you are ready.</p>
       </div>
 
       <div class="pricing-grid">
@@ -306,7 +290,7 @@
               Basic task backlogging
             </li>
           </ul>
-          <a href="https://app.focusmust.com" class="btn btn-outline btn-block">Get Started</a>
+          <a href="#features" class="btn btn-outline btn-block">Explore Features</a>
         </div>
 
         <!-- Tier 2 (Featured) -->
@@ -314,7 +298,7 @@
           <div class="featured-badge">Highly Popular</div>
           <h3 class="pricing-tier text-white">Premium Focus</h3>
           <div class="price text-white">$4.99<span>/month</span></div>
-          <p class="pricing-desc text-slate-300">Unleash the full power of Agile constraints with AI guarding.</p>
+          <p class="pricing-desc text-slate-300">Unleash the full power of Agile constraints with capacity guidance.</p>
           <ul class="pricing-features text-slate-300">
             <li>
               <svg class="check-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><polyline points="20 6 9 17 4 12"/></svg>
@@ -322,7 +306,7 @@
             </li>
             <li>
               <svg class="check-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><polyline points="20 6 9 17 4 12"/></svg>
-              AI Capacity Guardian & Triage
+              Capacity Guardian & Smart Triage
             </li>
             <li>
               <svg class="check-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><polyline points="20 6 9 17 4 12"/></svg>
@@ -337,14 +321,14 @@
               Unlimited sprints & full analytics
             </li>
           </ul>
-          <a href="https://app.focusmust.com?upgrade=premium" class="btn btn-primary btn-block">Start Free Trial</a>
+          <a href="#features" class="btn btn-primary btn-block">Coming to Stores</a>
         </div>
 
         <!-- Tier 3 -->
         <div class="pricing-card">
           <h3 class="pricing-tier">Lifetime Founder</h3>
           <div class="price">$89.99<span>/one-time</span></div>
-          <p class="pricing-desc">Own FocusMust forever. Join our community of builder supporters.</p>
+          <p class="pricing-desc">Own Lithe forever and keep every Pro planning tool.</p>
           <ul class="pricing-features">
             <li>
               <svg class="check-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><polyline points="20 6 9 17 4 12"/></svg>
@@ -352,18 +336,18 @@
             </li>
             <li>
               <svg class="check-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><polyline points="20 6 9 17 4 12"/></svg>
-              Founder badge in app UI
+              Every future Pro planning feature
             </li>
             <li>
               <svg class="check-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><polyline points="20 6 9 17 4 12"/></svg>
-              Private founder community channels
+              One purchase with no recurring bill
             </li>
             <li>
               <svg class="check-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><polyline points="20 6 9 17 4 12"/></svg>
-              Direct roadmap voting rights
+              Purchase restoration across supported devices
             </li>
           </ul>
-          <a href="https://app.focusmust.com?upgrade=lifetime" class="btn btn-outline btn-block">Own It Forever</a>
+          <a href="#features" class="btn btn-outline btn-block">Coming to Stores</a>
         </div>
       </div>
     </div>
@@ -373,14 +357,16 @@
   <section class="cta-section">
     <div class="container cta-container">
       <div class="cta-glow"></div>
-      <h2 class="cta-title">Conquer Your Must-Haves Today</h2>
-      <p class="cta-subtitle">Rebuild your relationship with productivity. Restrict clutter, avoid cognitive overload, and cross the finish line every single day.</p>
+      <h2 class="cta-title">Make today lighter</h2>
+      <p class="cta-subtitle">Choose what matters, release what does not, and give your best work room to breathe.</p>
       <div class="cta-buttons">
-        <a href="https://app.focusmust.com" class="btn btn-primary btn-lg">Launch Free Board</a>
+        <a href="#features" class="btn btn-primary btn-lg">Explore Features</a>
         <a href="#methodology" class="btn btn-outline btn-lg text-white">Read Methodology</a>
       </div>
     </div>
   </section>
+
+  </main>
 
   <!-- Footer -->
   <footer class="footer">
@@ -388,9 +374,9 @@
       <div class="footer-brand">
         <a href="#" class="logo">
           <span class="logo-dot"></span>
-          Focus<span>Must</span>
+          Lithe
         </a>
-        <p class="footer-desc">Enforcing real personal focus through Agile capacity planning.</p>
+        <p class="footer-desc">Less to carry. More that matters.</p>
       </div>
       <div class="footer-links-group">
         <div>
@@ -398,27 +384,29 @@
           <a href="#features">Features</a>
           <a href="#calculator">Calculator</a>
           <a href="#pricing">Pricing</a>
-          <a href="https://app.focusmust.com">Web Dashboard</a>
+          <a href="#features">Product Features</a>
         </div>
         <div>
           <h4>Agile Resources</h4>
           <a href="#methodology">MoSCoW Prioritization</a>
-          <a href="https://docs.focusmust.com">Fibonacci Sizing Docs</a>
-          <a href="https://docs.focusmust.com/burnout">Burnout Science</a>
+          <a href="#methodology">Fibonacci Sizing</a>
+          <a href="#methodology">Burnout Prevention</a>
         </div>
         <div>
           <h4>Legal</h4>
-          <a href="https://focusmust.com/privacy">Privacy Policy</a>
-          <a href="https://focusmust.com/terms">Terms of Service</a>
+          <a href="https://mscw-e2cee.web.app/privacy">Privacy Policy</a>
+          <a href="https://mscw-e2cee.web.app/terms">Terms of Service</a>
+          <a href="https://mscw-e2cee.web.app/support">Support</a>
+          <a href="https://mscw-e2cee.web.app/delete-account">Delete Account</a>
         </div>
       </div>
     </div>
     <div class="container footer-bottom">
-      <p>&copy; 2026 FocusMust App. Built for builders by FocusMust Inc. All rights reserved.</p>
+      <p>&copy; 2026 Lithe. All rights reserved.</p>
     </div>
   </footer>
 
   <!-- Scripts -->
-  <script src="script.js"></script>
+  <script src="script.js?v=launch-20260817"></script>
 </body>
 </html>

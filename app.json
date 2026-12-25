@@ -1,6 +1,7 @@
 {
   "expo": {
-    "name": "MSCW",
+    "name": "Lithe",
+    "description": "A daily capacity planner that helps you carry less and focus on what matters.",
     "slug": "mscw",
     "version": "1.0.0",
     "orientation": "portrait",
@@ -12,19 +13,18 @@
       "bundleIdentifier": "com.devingray.mscw",
       "entitlements": {
         "com.apple.developer.applesignin": [
-          "Default",
           "Default"
         ]
       },
       "googleServicesFile": "./GoogleService-Info.plist",
-      "buildNumber": "1.0.0",
-      "supportsTablet": true,
+      "buildNumber": "1",
+      "supportsTablet": false,
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false,
-        "NSCalendarsUsageDescription": "Allow MSCW to sync tasks and schedule time blocks on your calendar.",
-        "NSCalendarsFullAccessUsageDescription": "Allow MSCW to sync tasks and schedule time blocks on your calendar.",
-        "NSRemindersUsageDescription": "Allow MSCW to sync tasks with your device reminders.",
-        "NSRemindersFullAccessUsageDescription": "Allow MSCW to sync tasks with your device reminders."
+        "NSCalendarsUsageDescription": "Allow Lithe to sync tasks and schedule time blocks on your calendar.",
+        "NSCalendarsFullAccessUsageDescription": "Allow Lithe to sync tasks and schedule time blocks on your calendar.",
+        "NSRemindersUsageDescription": "Allow Lithe to sync tasks with your device reminders.",
+        "NSRemindersFullAccessUsageDescription": "Allow Lithe to sync tasks with your device reminders."
       }
     },
     "android": {
@@ -40,7 +40,9 @@
       "predictiveBackGestureEnabled": false,
       "permissions": [
         "android.permission.USE_BIOMETRIC",
-        "android.permission.USE_FINGERPRINT"
+        "android.permission.USE_FINGERPRINT",
+        "android.permission.READ_CALENDAR",
+        "android.permission.WRITE_CALENDAR"
       ]
     },
     "web": {
@@ -51,11 +53,12 @@
       "expo-router",
       "@react-native-firebase/app",
       "@react-native-firebase/auth",
+      "@react-native-google-signin/google-signin",
       "expo-apple-authentication",
       [
         "expo-local-authentication",
         {
-          "faceIDPermission": "Allow MSCW to use Face ID for securely authenticating."
+          "faceIDPermission": "Allow Lithe to use Face ID for securely authenticating."
         }
       ],
       [
@@ -72,17 +75,25 @@
         "expo-build-properties",
         {
           "ios": {
-            "useFrameworks": "static"
+            "useFrameworks": "static",
+            "forceStaticLinking": [
+              "RNFBApp",
+              "RNFBAuth",
+              "RNFBFirestore"
+            ]
           }
         }
       ],
       [
         "expo-calendar",
         {
-          "calendarPermission": "Allow MSCW to sync tasks and schedule time blocks on your calendar.",
-          "remindersPermission": "Allow MSCW to sync tasks with your device reminders."
+          "calendarPermission": "Allow Lithe to sync tasks and schedule time blocks on your calendar.",
+          "remindersPermission": "Allow Lithe to sync tasks with your device reminders."
         }
-      ]
+      ],
+      "expo-asset",
+      "expo-audio",
+      "expo-web-browser"
     ],
     "experiments": {
       "typedRoutes": true,
@@ -93,6 +104,7 @@
       "eas": {
         "projectId": "73686636-140b-472a-bd6d-01eb4c3e7615"
       }
-    }
+    },
+    "owner": "dgray0229"
   }
 }

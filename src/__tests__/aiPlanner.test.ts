@@ -6,6 +6,12 @@ import {
 } from '../lib/aiPlanner';
 import { Task, AppSettings } from '../types';
 
+// Mock AsyncStorage using react-native-async-storage's standard Jest mock
+jest.mock('@react-native-async-storage/async-storage', () =>
+  require('@react-native-async-storage/async-storage/jest/async-storage-mock')
+);
+
+
 describe('MSCW AI Planner Tests', () => {
   const mockSettings: AppSettings = {
     isPremium: false,

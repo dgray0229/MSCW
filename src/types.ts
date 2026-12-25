@@ -25,6 +25,7 @@ export interface AppSettings {
   hapticsEnabled: boolean;
   dailyNotificationsEnabled: boolean;
   biometricsEnabled?: boolean;
+  biometricGracePeriod?: number; // grace period in seconds (e.g. 0, 60, 300)
   user?: {
     uid: string;
     email: string | null;
@@ -61,6 +62,10 @@ export interface AppSettings {
   feedbackStatus?: 'pending' | 'enjoying' | 'not_enjoying' | 'submitted' | 'snoozed';
   feedbackPromptLastShown?: string | null;
   feedbackSnoozeCount?: number;
+  aiRequestsTodayCount?: number;
+  lastAiRequestDate?: string | null;
+  betaPromoCodeEntered?: string | null;
+  lastEvaluatedDate?: string | null;
 }
 
 export interface SprintHistory {

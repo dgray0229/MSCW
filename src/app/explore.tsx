@@ -1,5 +1,5 @@
 import React from 'react';
-import { View, Text, Switch, Pressable, ScrollView, Share, Modal, ActivityIndicator, Platform } from 'react-native';
+import { View, Text, Switch, Pressable, ScrollView, Share, Modal, ActivityIndicator, Platform, Alert } from 'react-native';
 import { useColorScheme } from '../hooks/use-color-scheme';
 import { useRouter } from 'expo-router';
 import * as Calendar from 'expo-calendar';
@@ -33,10 +33,15 @@ import { GoogleSignin } from '@react-native-google-signin/google-signin';
 import { firebaseAuth, db } from '../lib/firebase';
 import auth from '@react-native-firebase/auth';
 import { IntegrationManager } from '../lib/integrationManager';
+import { revokeGoogleWebAccessToken } from '../lib/webGoogleOAuth';
+import { forceCloudSyncNow } from '../hooks/useFirebaseSync';
+import { BackupRestoreModal } from '../components/BackupRestoreModal';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 
 export default function SettingsPage() {
   const router = useRouter();
   const settings = useAppStore(state => state.settings);
+  const taskCount = useAppStore(state => state.tasks.length);
   const updateSettings = useAppStore(state => state.updateSettings);
   const theme = useAccentTheme();
   const colorScheme = useColorScheme();
@@ -52,6 +57,8 @@ export default function SettingsPage() {
   const [systemCalendars, setSystemCalendars] = React.useState<{ id: string; name: string }[]>([]);
   
   const [isSyncingAll, setIsSyncingAll] = React.useState(false);
+  const [resetModalVisible, setResetModalVisible] = React.useState(false);
+  const [backupModalVisible, setBackupModalVisible] = React.useState(false);
 
   const handleGoogleTasksToggle = async () => {
     if (settings.googleTasksConnected) {
@@ -97,9 +104,7 @@ export default function SettingsPage() {
       try {
         if (Platform.OS === 'web') {
           setSystemCalendars([
-            { id: 'web-work', name: 'Work Calendar' },
-            { id: 'web-personal', name: 'Personal Calendar' },
-            { id: 'web-mscw', name: 'MSCW Sprint Calendar' }
+            { id: 'primary', name: 'Primary Google Calendar' }
           ]);
         } else {
           const { status } = await Calendar.requestCalendarPermissionsAsync();
@@ -166,15 +171,35 @@ export default function SettingsPage() {
     if (settings.hapticsEnabled) {
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
     }
-    await IntegrationManager.syncIntegrations(true);
-    setIsSyncingAll(false);
-    if (settings.hapticsEnabled) {
-      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    try {
+      const results: boolean[] = [];
+      if (settings.user?.uid) {
+        results.push(await forceCloudSyncNow());
+      }
+      if (settings.googleTasksConnected || settings.appleRemindersConnected || settings.calendarConnected) {
+        results.push(await IntegrationManager.syncIntegrations(true));
+      }
+      if (results.length > 0 && results.every(Boolean)) {
+        if (settings.hapticsEnabled) {
+          Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+        }
+      } else if (results.some((ok) => !ok)) {
+        Alert.alert('Sync Incomplete', 'One or more sync targets could not be updated. Check your connection and try again.');
+      }
+    } finally {
+      setIsSyncingAll(false);
     }
   };
 
   const signInWithApple = async () => {
     try {
+      if (Platform.OS === 'web') {
+        const provider = new auth.OAuthProvider('apple.com');
+        provider.addScope('email');
+        provider.addScope('name');
+        await firebaseAuth.signInWithPopup(provider);
+        return;
+      }
       const response = await AppleAuthentication.signInAsync({
         requestedScopes: [
           AppleAuthentication.AppleAuthenticationScope.FULL_NAME,
@@ -195,9 +220,10 @@ export default function SettingsPage() {
   const signInWithGoogle = async () => {
     try {
       if (Platform.OS === 'web') {
-        updateSettings({
-          user: { email: 'simulated-google-user@gmail.com', uid: 'web-google-uid', displayName: 'Simulated Google User' }
-        });
+        const provider = new auth.OAuthProvider('google.com');
+        provider.addScope('email');
+        provider.addScope('profile');
+        await firebaseAuth.signInWithPopup(provider);
         return;
       }
       
@@ -222,9 +248,14 @@ export default function SettingsPage() {
 
   const signOut = async () => {
     try {
+      if (Platform.OS === 'web') {
+        revokeGoogleWebAccessToken();
+      }
       await firebaseAuth.signOut();
+      useAppStore.getState().resetLocalSession();
     } catch (e) {
       console.error("Sign Out Error:", e);
+      Alert.alert('Sign Out Failed', 'Could not sign out right now. Please try again.');
     }
   };
 
@@ -232,20 +263,37 @@ export default function SettingsPage() {
     try {
       const user = firebaseAuth.currentUser;
       if (user) {
-        // 1. Purge the Cloud Data to satisfy GDPR
+        const feedbackSnapshot = await db
+          .collection('feedback')
+          .where('userId', '==', user.uid)
+          .get();
+        const batch = db.batch();
+        feedbackSnapshot.docs.forEach(document => batch.delete(document.ref));
+        await batch.commit();
         await db.collection('users').doc(user.uid).delete();
-        // 2. Revoke the Authentication Token
         await user.delete();
-        // Zustand listener will catch the deletion and nullify the local user state
+        await AsyncStorage.removeItem('mscw-storage');
+        Alert.alert('Account Deleted', 'Your cloud account and associated data have been deleted.');
       }
     } catch (e: any) {
       if (e.code === 'auth/requires-recent-login') {
-        // Handle re-authentication requirement if token is too old
-        console.error("Re-authentication required to delete account.");
+        Alert.alert('Sign In Again', 'For security, sign out and sign in again before deleting your account.');
       } else {
         console.error("Delete Account Error:", e);
+        Alert.alert('Deletion Failed', 'Your account was not deleted. Check your connection and try again.');
       }
     }
+  };
+
+  const confirmDeleteAccount = () => {
+    Alert.alert(
+      'Delete Account and Data?',
+      'This permanently deletes your cloud profile, synchronized tasks, and associated feedback. This cannot be undone.',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        { text: 'Delete', style: 'destructive', onPress: deleteAccount },
+      ]
+    );
   };
 
   const exportData = async () => {
@@ -254,11 +302,83 @@ export default function SettingsPage() {
       const dataStr = JSON.stringify(allTasks, null, 2);
       await Share.share({
         message: dataStr,
-        title: "MSCW Data Export"
+        title: "Lithe Data Export"
       });
     } catch (error) {
       console.error("Error exporting data:", error);
     }
+  };
+
+  const handleFactoryReset = async () => {
+    if (settings.hapticsEnabled) {
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
+    }
+    
+    await AsyncStorage.removeItem('mscw-storage');
+    
+    if (settings.user) {
+      try {
+        await firebaseAuth.signOut();
+      } catch (e) {
+        console.error("Error signing out:", e);
+      }
+    }
+
+    useAppStore.setState({
+      tasks: [
+        {
+          id: '1',
+          title: 'Create your first task',
+          description: 'Use the Triage or Backlog view to add a task',
+          points: 1,
+          priority: 'must',
+          status: 'today',
+          completed: false,
+          createdAt: new Date().toISOString(),
+          type: 'Feature'
+        }
+      ],
+      focusSessions: [],
+      distractions: [],
+      settings: {
+        isPremium: false,
+        dailyCapacity: 8,
+        zenDuration: 25,
+        hapticsEnabled: true,
+        dailyNotificationsEnabled: false,
+        biometricsEnabled: false,
+        biometricGracePeriod: 0,
+        user: null,
+        zenModeNotifications: true,
+        darkMode: false,
+        autoArchiveWontTasks: true,
+        hasSeenOnboarding: false,
+        currentStreakDays: 0,
+        longestStreakDays: 0,
+        latestAiCoachMessage: null,
+        lastCoachGeneratedDate: null,
+        sprintNumber: 1,
+        sprintStartDate: new Date().toISOString(),
+        sprintLengthDays: 7,
+        googleTasksConnected: false,
+        googleTaskListId: null,
+        appleRemindersConnected: false,
+        appleRemindersListId: null,
+        calendarConnected: false,
+        selectedCalendarId: null,
+        selectedCalendarName: '',
+        lastSyncedIntegrations: null,
+        integrationLogs: [],
+        accentTheme: 'crimson',
+        sprints: [],
+        feedbackStatus: 'pending',
+        feedbackPromptLastShown: null,
+        feedbackSnoozeCount: 0,
+      }
+    });
+
+    setResetModalVisible(false);
+    router.replace('/' as any);
   };
 
   const handleArchivePress = async () => {
@@ -270,10 +390,10 @@ export default function SettingsPage() {
   };
 
   return (
-    <SafeScreen className="flex-1 bg-background">
+    <SafeScreen className="flex-1 bg-background" scrollable={false}>
       <ScrollView className="flex-1 px-4">
         <View className="flex-row items-center gap-3 mb-6 mt-2">
-          <Settings2 size={32} color="#b61722" />
+          <Settings2 size={32} color={theme.primary} />
           <Text className="text-4xl font-black text-on-surface tracking-tight">Settings</Text>
         </View>
         
@@ -387,19 +507,79 @@ export default function SettingsPage() {
             <Switch 
               value={settings.biometricsEnabled || false} 
               onValueChange={async (val) => {
+                if (Platform.OS === 'web') {
+                  Alert.alert('Biometrics Unavailable', 'App Lock requires a native iOS or Android device with biometrics enrolled.');
+                  return;
+                }
                 if (val) {
-                  const hasHardware = await LocalAuthentication.hasHardwareAsync();
-                  const isEnrolled = await LocalAuthentication.isEnrolledAsync();
-                  if (hasHardware && isEnrolled) {
-                    const result = await LocalAuthentication.authenticateAsync({ promptMessage: "Enable App Lock" });
-                    if (result.success) updateSettings({ biometricsEnabled: true });
+                  try {
+                    const hasHardware = await LocalAuthentication.hasHardwareAsync();
+                    const isEnrolled = await LocalAuthentication.isEnrolledAsync();
+                    if (!hasHardware || !isEnrolled) {
+                      Alert.alert(
+                        'Biometrics Unavailable',
+                        'Set up Face ID, Touch ID, or a device biometric credential in system settings before enabling App Lock.'
+                      );
+                      return;
+                    }
+                    const result = await LocalAuthentication.authenticateAsync({ promptMessage: 'Enable App Lock' });
+                    if (result.success) {
+                      updateSettings({ biometricsEnabled: true });
+                    }
+                  } catch {
+                    Alert.alert('Biometric Error', 'Could not verify your identity to enable App Lock.');
                   }
                 } else {
-                  updateSettings({ biometricsEnabled: false });
+                  try {
+                    const result = await LocalAuthentication.authenticateAsync({ promptMessage: 'Confirm identity to disable App Lock' });
+                    if (result.success) {
+                      updateSettings({ biometricsEnabled: false });
+                    }
+                  } catch {
+                    Alert.alert('Biometric Error', 'Could not verify your identity to disable App Lock.');
+                  }
                 }
               }} 
             />
           </View>
+
+          {settings.biometricsEnabled && (
+            <>
+              <View className="h-[1px] bg-slate-200/30 dark:bg-slate-800/30" />
+              <View className="flex-row justify-between items-center flex-wrap gap-4">
+                <View className="flex-1 min-w-[200px]">
+                  <Text className="text-lg font-bold text-on-surface">Lock Grace Period</Text>
+                  <Text className="text-xs text-on-surface-variant mt-0.5">Time before app locks when backgrounded.</Text>
+                </View>
+                <View className="flex-row gap-2">
+                  {[
+                    { label: 'Instant', value: 0 },
+                    { label: '1 min', value: 60 },
+                    { label: '5 min', value: 300 }
+                  ].map((option) => {
+                    const isSelected = (settings.biometricGracePeriod ?? 0) === option.value;
+                    return (
+                      <Pressable
+                        key={option.value}
+                        onPress={() => {
+                          if (settings.hapticsEnabled) {
+                            Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                          }
+                          updateSettings({ biometricGracePeriod: option.value });
+                        }}
+                        className={`px-3 py-1.5 rounded-xl border ${isSelected ? 'border-primary bg-primary/10' : 'border-outline-variant bg-surface-container-high'}`}
+                        style={isSelected ? { borderColor: theme.primary, backgroundColor: theme.primary + '1a' } : undefined}
+                      >
+                        <Text style={isSelected ? { color: theme.primary } : undefined} className={`text-xs font-black uppercase ${isSelected ? '' : 'text-on-surface-variant'}`}>
+                          {option.label}
+                        </Text>
+                      </Pressable>
+                    );
+                  })}
+                </View>
+              </View>
+            </>
+          )}
         </AdaptiveGlass>
 
         {/* ACCENT THEME ENGINE */}
@@ -515,10 +695,11 @@ export default function SettingsPage() {
             />
           </View>
 
-          <View className="h-[1px] bg-slate-200/30 dark:bg-slate-800/30" />
-
-          {/* Apple Reminders */}
-          <View className="flex-row justify-between items-center flex-wrap gap-4">
+          {Platform.OS === 'ios' && (
+            <>
+              <View className="h-[1px] bg-slate-200/30 dark:bg-slate-800/30" />
+              {/* Apple Reminders */}
+              <View className="flex-row justify-between items-center flex-wrap gap-4">
             <View className="flex-row items-center gap-3 flex-1 min-w-[200px]">
               <View className="bg-purple-500/10 p-2.5 rounded-2xl border border-purple-500/20">
                 <CheckCircle2 size={20} color="#a855f7" />
@@ -540,7 +721,9 @@ export default function SettingsPage() {
               onValueChange={handleAppleRemindersToggle} 
               trackColor={{ true: '#b61722', false: '#e0e3e5' }}
             />
-          </View>
+              </View>
+            </>
+          )}
 
           <View className="h-[1px] bg-slate-200/30 dark:bg-slate-800/30" />
 
@@ -655,7 +838,7 @@ export default function SettingsPage() {
                     <View className="w-2.5 h-2.5 rounded-full bg-green-500 mt-0.5" />
                   </View>
                   <Text className="text-xs text-on-surface-variant font-medium mt-0.5">
-                    {settings.user.email || 'cloud-sync@mscw.app'}
+                    {settings.user.email || 'Cloud sync account'}
                   </Text>
                 </View>
               </View>
@@ -678,12 +861,12 @@ export default function SettingsPage() {
               {/* Cloud Settings Action List */}
               <View className="gap-3 mt-1">
                 <Pressable 
-                  onPress={exportData}
+                  onPress={() => setBackupModalVisible(true)}
                   className="flex-row items-center justify-between p-3 rounded-xl bg-surface-container-low border border-slate-200/30 dark:border-slate-800/30 active:opacity-60"
                 >
                   <View className="flex-row items-center gap-3">
                     <Archive size={18} color="#79747e" />
-                    <Text className="text-sm font-bold text-on-surface">Export Board Data</Text>
+                    <Text className="text-sm font-bold text-on-surface">Backup, Export & Restore</Text>
                   </View>
                   <ArrowRight size={14} color="#79747e" />
                 </Pressable>
@@ -700,7 +883,7 @@ export default function SettingsPage() {
                 </Pressable>
 
                 <Pressable 
-                  onPress={deleteAccount}
+                  onPress={confirmDeleteAccount}
                   className="flex-row items-center justify-between p-3 rounded-xl bg-primary/5 border border-primary/20 active:opacity-60"
                 >
                   <View className="flex-row items-center gap-3">
@@ -714,15 +897,109 @@ export default function SettingsPage() {
           )}
         </AdaptiveGlass>
 
+        {/* DIAGNOSTICS & DATA CONTROLS */}
+        <Text className="text-primary font-bold uppercase tracking-widest text-xs mb-3 ml-2">Diagnostics & Data</Text>
+        <AdaptiveGlass className="rounded-3xl p-6 shadow-sm gap-6 mb-8">
+          <View className="gap-4">
+            <View className="flex-row justify-between items-center">
+              <View>
+                <Text className="text-lg font-bold text-on-surface">Connection Mode</Text>
+                <Text className="text-xs text-on-surface-variant mt-0.5">Current synchronization target.</Text>
+              </View>
+              <View className={`px-3 py-1 rounded-xl border ${settings.user ? 'bg-green-500/10 border-green-500/20' : 'bg-slate-500/10 border-slate-500/20'}`} style={settings.user ? { borderColor: '#10b981' } : undefined}>
+                <Text className={`text-xs font-black uppercase tracking-widest ${settings.user ? 'text-green-700 dark:text-green-400' : 'text-slate-600 dark:text-slate-400'}`}>
+                  {settings.user ? 'Cloud Active' : 'Local Guest'}
+                </Text>
+              </View>
+            </View>
+            
+            <View className="h-[1px] bg-slate-200/30 dark:bg-slate-800/30" />
+
+            <View className="flex-row justify-between items-center">
+              <View>
+                <Text className="text-lg font-bold text-on-surface">Local Tasks Count</Text>
+                <Text className="text-xs text-on-surface-variant mt-0.5">Tasks currently saved locally.</Text>
+              </View>
+              <Text className="text-sm font-black text-on-surface">{taskCount} Items</Text>
+            </View>
+
+            <View className="h-[1px] bg-slate-200/30 dark:bg-slate-800/30" />
+
+            <View className="flex-row justify-between items-center">
+              <View className="flex-1 pr-4">
+                <Text className="text-lg font-bold text-on-surface">Backup, Export & Restore</Text>
+                <Text className="text-xs text-on-surface-variant mt-0.5">Export JSON/Markdown or restore from backup.</Text>
+              </View>
+              <Pressable
+                accessibilityRole="button"
+                onPress={() => setBackupModalVisible(true)}
+                className="bg-primary/10 border border-primary/20 px-4 py-2 rounded-xl active:opacity-75"
+                style={{ backgroundColor: theme.primary + '1a', borderColor: theme.primary + '33' }}
+              >
+                <Text className="text-xs font-black uppercase tracking-wider" style={{ color: theme.primary }}>
+                  Manage
+                </Text>
+              </Pressable>
+            </View>
+
+            {settings.user && (
+              <>
+                <View className="h-[1px] bg-slate-200/30 dark:bg-slate-800/30" />
+                <View className="flex-row justify-between items-center">
+                  <View>
+                    <Text className="text-lg font-bold text-on-surface">Force Database Sync</Text>
+                    <Text className="text-xs text-on-surface-variant mt-0.5">Manually trigger synchronization pass.</Text>
+                  </View>
+                  <Pressable
+                    onPress={handleSyncAll}
+                    disabled={isSyncingAll}
+                    className="bg-primary/10 border border-primary/20 px-4 py-2 rounded-xl active:opacity-75 disabled:opacity-50"
+                    style={{ backgroundColor: theme.primary + '1a', borderColor: theme.primary + '33' }}
+                  >
+                    <Text className="text-xs font-black uppercase tracking-wider" style={{ color: theme.primary }}>
+                      {isSyncingAll ? 'Syncing...' : 'Sync Now'}
+                    </Text>
+                  </Pressable>
+                </View>
+              </>
+            )}
+
+            <View className="h-[1px] bg-slate-200/30 dark:bg-slate-800/30" />
+
+            <View className="flex-row justify-between items-center">
+              <View className="flex-1 pr-4">
+                <Text className="text-lg font-bold text-red-500">Factory Reset App</Text>
+                <Text className="text-xs text-on-surface-variant mt-0.5">Purge all local storage and tasks to onboarding defaults.</Text>
+              </View>
+              <Pressable
+                onPress={() => {
+                  if (settings.hapticsEnabled) {
+                    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+                  }
+                  setResetModalVisible(true);
+                }}
+                className="bg-red-500/10 border border-red-500/20 px-4 py-2 rounded-xl active:opacity-75"
+              >
+                <Text className="text-xs font-black text-red-500 uppercase tracking-wider">Reset App</Text>
+              </Pressable>
+            </View>
+          </View>
+        </AdaptiveGlass>
+
         <Pressable 
           onPress={handleArchivePress}
-          className="bg-primary-container border border-primary/20 rounded-2xl p-4 flex-row items-center justify-center gap-2 active:opacity-80 mb-12"
+          className="bg-primary-container border border-primary/20 rounded-2xl p-4 flex-row items-center justify-center gap-2 active:opacity-80 mb-24"
         >
-          <Archive size={20} color="#b61722" />
+          <Archive size={20} color={theme.primary} />
           <Text className="text-primary font-black uppercase tracking-widest text-sm">View Archive</Text>
         </Pressable>
 
-        {/* Google OAuth Simulation Sheet */}
+        <BackupRestoreModal
+          visible={backupModalVisible}
+          onClose={() => setBackupModalVisible(false)}
+        />
+
+        {/* Google OAuth consent explanation */}
         <Modal
           visible={googleModalVisible}
           animationType="slide"
@@ -738,11 +1015,11 @@ export default function SettingsPage() {
                   <Text className="text-xl font-black text-[#4285F4]">G</Text>
                 </View>
                 <Text className="text-2xl font-black text-on-surface tracking-tight">Sign in with Google</Text>
-                <Text className="text-sm text-on-surface-variant mt-1">to continue to MSCW Sync</Text>
+                <Text className="text-sm text-on-surface-variant mt-1">to continue to Lithe Sync</Text>
               </View>
 
               <View className="bg-surface-container-high rounded-3xl p-5 border border-slate-200/50 dark:border-slate-800/50 gap-4 mb-6">
-                <Text className="text-xs font-bold text-on-surface-variant uppercase tracking-wider">MSCW wants to access your Google Account:</Text>
+                <Text className="text-xs font-bold text-on-surface-variant uppercase tracking-wider">Lithe wants to access your Google Account:</Text>
                 
                 <View className="flex-row gap-3 items-start">
                   <View className="bg-primary/10 p-1.5 rounded-lg mt-0.5">
@@ -750,7 +1027,7 @@ export default function SettingsPage() {
                   </View>
                   <View className="flex-1">
                     <Text className="text-sm font-bold text-on-surface">View and manage your tasks</Text>
-                    <Text className="text-xs text-on-surface-variant mt-0.5">Allows MSCW to create task lists and map daily sprints to Google Tasks.</Text>
+                    <Text className="text-xs text-on-surface-variant mt-0.5">Allows Lithe to create task lists and map daily plans to Google Tasks.</Text>
                   </View>
                 </View>
 
@@ -760,7 +1037,7 @@ export default function SettingsPage() {
                   </View>
                   <View className="flex-1">
                     <Text className="text-sm font-bold text-on-surface">View and manage your task lists</Text>
-                    <Text className="text-xs text-on-surface-variant mt-0.5">Allows MSCW to create a dedicated &quot;MSCW Sprint&quot; list for neat organization.</Text>
+                    <Text className="text-xs text-on-surface-variant mt-0.5">Allows Lithe to create a dedicated &quot;Lithe&quot; list for neat organization.</Text>
                   </View>
                 </View>
               </View>
@@ -768,7 +1045,7 @@ export default function SettingsPage() {
               <View className="flex-row items-center gap-1.5 bg-secondary-container/30 border border-secondary/10 p-4 rounded-2xl mb-6">
                 <Info size={16} color="#855300" />
                 <Text className="text-xs text-on-surface-variant flex-1">
-                  You are logging in securely via Google OAuth. MSCW never stores your credentials.
+                  You are logging in securely via Google OAuth. Lithe never stores your credentials.
                 </Text>
               </View>
 
@@ -811,11 +1088,11 @@ export default function SettingsPage() {
               </View>
               
               <Text className="text-xl font-extrabold text-on-surface text-center mb-2">
-                &quot;MSCW&quot; Would Like to Access Your Reminders
+                &quot;Lithe&quot; Would Like to Access Your Reminders
               </Text>
               
               <Text className="text-xs text-on-surface-variant text-center leading-relaxed mb-6">
-                This allows MSCW to keep your uncompleted board tasks synchronized automatically with Apple Reminders for seamless tracking via Siri and lock screen widgets.
+                This allows Lithe to keep your unfinished daily tasks synchronized with Apple Reminders for seamless tracking via Siri and lock screen widgets.
               </Text>
 
               {appleSyncing ? (
@@ -897,8 +1174,46 @@ export default function SettingsPage() {
             </View>
           </View>
         </Modal>
+
+        {/* Factory Reset App Confirmation Modal */}
+        <Modal
+          visible={resetModalVisible}
+          animationType="fade"
+          transparent={true}
+          onRequestClose={() => setResetModalVisible(false)}
+        >
+          <View className="flex-1 bg-black/60 justify-center items-center px-6">
+            <View className="bg-surface rounded-[32px] p-6 border border-outline-variant/50 max-w-sm w-full shadow-2xl items-center">
+              <View className="bg-red-500/10 p-4 rounded-full border border-red-500/20 mb-4 mt-2">
+                <Trash2 size={36} color="#ef4444" />
+              </View>
+              
+              <Text className="text-xl font-extrabold text-on-surface text-center mb-2">
+                Confirm Factory Reset
+              </Text>
+              
+              <Text className="text-xs text-on-surface-variant text-center leading-relaxed mb-6 font-semibold">
+                This action is irreversible. It will wipe all local tasks, preferences, focus records, and log you out of your cloud account.
+              </Text>
+
+              <View className="flex-row border-t border-slate-200/40 dark:border-slate-800/40 w-full -mx-6 -mb-6">
+                <Pressable 
+                  onPress={() => setResetModalVisible(false)}
+                  className="flex-1 py-4 border-r border-slate-200/40 dark:border-slate-800/40 items-center active:opacity-60"
+                >
+                  <Text className="text-on-surface-variant font-medium text-base">Cancel</Text>
+                </Pressable>
+                <Pressable 
+                  onPress={handleFactoryReset}
+                  className="flex-1 py-4 items-center active:opacity-60"
+                >
+                  <Text className="text-red-500 font-black text-base">Wipe & Reset</Text>
+                </Pressable>
+              </View>
+            </View>
+          </View>
+        </Modal>
       </ScrollView>
     </SafeScreen>
   );
 }
-

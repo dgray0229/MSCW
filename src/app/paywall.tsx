@@ -1,13 +1,18 @@
 import React, { useEffect, useState } from 'react';
-import { View, Text, Pressable, Platform, ActivityIndicator, ScrollView } from 'react-native';
+import { View, Text, Pressable, Platform, ActivityIndicator, ScrollView, TextInput, Linking } from 'react-native';
 import Purchases, { PurchasesPackage } from 'react-native-purchases';
 import { useRouter } from 'expo-router';
-import { ShieldCheck, Cloud, Sparkles, TrendingUp, X, Check, RotateCw, Infinity, Star } from 'lucide-react-native';
+import { ShieldCheck, Cloud, Sparkles, TrendingUp, X, Check, Infinity, Star } from 'lucide-react-native';
 import { initRevenueCat, ENTITLEMENT_ID } from '../lib/purchases';
 import { SafeScreen } from '../components/SafeScreen';
 import { useAppStore } from '../store';
 import * as Haptics from 'expo-haptics';
 import Animated, { FadeIn, FadeInDown, FadeOut } from 'react-native-reanimated';
+import { useColorScheme } from '../hooks/use-color-scheme';
+import { useAccentTheme } from '../hooks/useAccentTheme';
+import { AdaptiveGlass } from '../components/ui/AdaptiveGlass';
+import { PRIVACY_POLICY_URL, TERMS_OF_USE_URL } from '../constants/legal';
+import { BRAND } from '../constants/brand';
 
 export default function PaywallPage() {
   const [packages, setPackages] = useState<PurchasesPackage[]>([]);
@@ -20,6 +25,14 @@ export default function PaywallPage() {
   const router = useRouter();
   const settings = useAppStore(state => state.settings);
   const updateSettings = useAppStore(state => state.updateSettings);
+  const colorScheme = useColorScheme();
+  const theme = useAccentTheme();
+  
+  const [promoCode, setPromoCode] = useState('');
+  const [promoError, setPromoError] = useState<string | null>(null);
+  const monthlyPackage = packages.find(p => p.packageType === Purchases.PACKAGE_TYPE.MONTHLY);
+  const annualPackage = packages.find(p => p.packageType === Purchases.PACKAGE_TYPE.ANNUAL);
+  const lifetimePackage = packages.find(p => p.packageType === Purchases.PACKAGE_TYPE.LIFETIME);
 
   useEffect(() => {
     initRevenueCat();
@@ -45,23 +58,12 @@ export default function PaywallPage() {
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
     }
 
-    // 1. If packages are empty (e.g. web, simulator, or failed RC connection), simulate purchase
+    // Never grant an entitlement without a verified RevenueCat transaction.
     if (packages.length === 0) {
-      setTimeout(() => {
-        setIsSubscribing(false);
-        setShowSuccess(true);
-        updateSettings({ isPremium: true });
-
-        if (settings.hapticsEnabled) {
-          Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-        }
-
-        // Navigate back after 2 seconds
-        setTimeout(() => {
-          setShowSuccess(false);
-          router.replace('/');
-        }, 2200);
-      }, 1000);
+      setIsSubscribing(false);
+      setErrorMsg(
+        'No products are available. Check the store connection and try again.'
+      );
       return;
     }
 
@@ -107,6 +109,24 @@ export default function PaywallPage() {
     }
   };
 
+  const handleApplyPromoCode = () => {
+    setPromoError(null);
+    const cleanedCode = promoCode.trim().toUpperCase();
+    
+    if (settings.hapticsEnabled) {
+      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+    }
+    
+    if (!cleanedCode) {
+      setPromoError('Enter a promo code.');
+    } else {
+      if (settings.hapticsEnabled) {
+        Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
+      }
+      setPromoError('Redeem promotional offers through the App Store or Google Play, then restore purchases.');
+    }
+  };
+
   const handleRestore = async () => {
     setIsRestoring(true);
     setErrorMsg(null);
@@ -116,7 +136,9 @@ export default function PaywallPage() {
     }
 
     try {
-      const customerInfo = await Purchases.restorePurchases();
+      const customerInfo = Platform.OS === 'web'
+        ? await Purchases.getCustomerInfo()
+        : await Purchases.restorePurchases();
       if (customerInfo.entitlements.active[ENTITLEMENT_ID] !== undefined) {
         updateSettings({ isPremium: true });
         setShowSuccess(true);
@@ -141,7 +163,7 @@ export default function PaywallPage() {
   };
 
   return (
-    <SafeScreen className="flex-1 bg-background relative">
+    <SafeScreen className="flex-1 bg-background relative" scrollable={false}>
       <ScrollView contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 40 }} showsVerticalScrollIndicator={false}>
         {/* Header Navigation */}
         <View className="flex-row justify-between items-center mt-2 mb-6">
@@ -152,18 +174,18 @@ export default function PaywallPage() {
             <X color="#5b403e" size={20} />
           </Pressable>
           <View className="bg-primary/10 border border-primary/20 px-3 py-1 rounded-full flex-row items-center gap-1">
-            <Star size={12} color="#b61722" fill="#b61722" />
-            <Text className="text-xs font-black text-primary uppercase tracking-widest">MSCW Pro</Text>
+            <Star size={12} color={theme.primary} fill={theme.primary} />
+            <Text className="text-xs font-black text-primary uppercase tracking-widest">{BRAND.premiumName}</Text>
           </View>
         </View>
 
         {/* Title & Headline */}
         <View className="items-center mb-8">
           <Text className="text-4xl font-black text-on-surface tracking-tight text-center">
-            Supercharge Focus
+            Carry less. Focus deeper.
           </Text>
           <Text className="text-sm text-on-surface-variant text-center font-medium mt-2 max-w-[280px]">
-            Unlock the Constraint-Driven productivity suite and master your daily capacity.
+            Expand your planning tools while keeping daily capacity at the center.
           </Text>
         </View>
 
@@ -171,7 +193,7 @@ export default function PaywallPage() {
         <View className="gap-4 mb-8">
           <View className="flex-row items-start gap-4 bg-surface-container-low p-4 rounded-3xl border border-outline-variant/10">
             <View className="p-2.5 bg-primary/10 rounded-2xl">
-              <ShieldCheck color="#b61722" size={20} />
+              <ShieldCheck color={theme.primary} size={20} />
             </View>
             <View className="flex-1">
               <Text className="font-bold text-on-surface text-base">Zen Mode Focus Timer</Text>
@@ -183,22 +205,22 @@ export default function PaywallPage() {
 
           <View className="flex-row items-start gap-4 bg-surface-container-low p-4 rounded-3xl border border-outline-variant/10">
             <View className="p-2.5 bg-primary/10 rounded-2xl">
-              <Sparkles color="#b61722" size={20} />
+              <Sparkles color={theme.primary} size={20} />
             </View>
             <View className="flex-1">
-              <Text className="font-bold text-on-surface text-base">AI Triager & Overflow Concierge</Text>
+              <Text className="font-bold text-on-surface text-base">Smart Triage & Overflow Concierge</Text>
               <Text className="text-xs text-on-surface-variant mt-0.5 leading-relaxed">
-                Intelligently prioritize your backlog and delegate offloads using advanced AI algorithms.
+                Prioritize your backlog and identify lower-priority work that can be deferred.
               </Text>
             </View>
           </View>
 
           <View className="flex-row items-start gap-4 bg-surface-container-low p-4 rounded-3xl border border-outline-variant/10">
             <View className="p-2.5 bg-primary/10 rounded-2xl">
-              <TrendingUp color="#b61722" size={20} />
+              <TrendingUp color={theme.primary} size={20} />
             </View>
             <View className="flex-1">
-              <Text className="font-bold text-on-surface text-base">Advanced Analytics & AI Daily Coach</Text>
+              <Text className="font-bold text-on-surface text-base">Advanced Analytics & Daily Coach</Text>
               <Text className="text-xs text-on-surface-variant mt-0.5 leading-relaxed">
                 Track velocity, streaks, and consult your dedicated coach to build Strong Habits.
               </Text>
@@ -207,7 +229,7 @@ export default function PaywallPage() {
 
           <View className="flex-row items-start gap-4 bg-surface-container-low p-4 rounded-3xl border border-outline-variant/10">
             <View className="p-2.5 bg-primary/10 rounded-2xl">
-              <Cloud color="#b61722" size={20} />
+              <Cloud color={theme.primary} size={20} />
             </View>
             <View className="flex-1">
               <Text className="font-bold text-on-surface text-base">Real-time Cross-Device Sync</Text>
@@ -219,7 +241,7 @@ export default function PaywallPage() {
 
           <View className="flex-row items-start gap-4 bg-surface-container-low p-4 rounded-3xl border border-outline-variant/10">
             <View className="p-2.5 bg-primary/10 rounded-2xl">
-              <Infinity color="#b61722" size={20} />
+              <Infinity color={theme.primary} size={20} />
             </View>
             <View className="flex-1">
               <Text className="font-bold text-on-surface text-base">Unlimited Active Backlog</Text>
@@ -253,11 +275,11 @@ export default function PaywallPage() {
                     <Text className="text-primary font-black text-xs uppercase tracking-widest">Save 50%</Text>
                   </View>
                 </View>
-                <Text className="text-xs text-on-surface-variant mt-0.5">Billed yearly at $29.99 (~$2.50/mo)</Text>
+                <Text className="text-xs text-on-surface-variant mt-0.5">Billed yearly, cancel anytime</Text>
               </View>
             </View>
             <View className="items-end">
-              <Text className="font-black text-on-surface text-xl">$29.99</Text>
+              <Text className="font-black text-on-surface text-xl">{annualPackage?.product.priceString ?? '—'}</Text>
               <Text className="text-xs text-on-surface-variant">/ year</Text>
             </View>
           </Pressable>
@@ -277,7 +299,7 @@ export default function PaywallPage() {
               </View>
             </View>
             <View className="items-end">
-              <Text className="font-black text-on-surface text-xl">$4.99</Text>
+              <Text className="font-black text-on-surface text-xl">{monthlyPackage?.product.priceString ?? '—'}</Text>
               <Text className="text-xs text-on-surface-variant">/ month</Text>
             </View>
           </Pressable>
@@ -297,11 +319,54 @@ export default function PaywallPage() {
               </View>
             </View>
             <View className="items-end">
-              <Text className="font-black text-on-surface text-xl">$59.99</Text>
+              <Text className="font-black text-on-surface text-xl">{lifetimePackage?.product.priceString ?? '—'}</Text>
               <Text className="text-xs text-on-surface-variant">/ once</Text>
             </View>
           </Pressable>
         </View>
+
+        {/* Promo Code Card */}
+        <AdaptiveGlass
+          style={{
+            padding: 20,
+            borderRadius: 28,
+            borderWidth: 1,
+            borderColor: colorScheme === 'dark' ? 'rgba(255, 255, 255, 0.08)' : 'rgba(0, 0, 0, 0.06)',
+            backgroundColor: colorScheme === 'dark' ? 'rgba(255, 255, 255, 0.02)' : 'rgba(0, 0, 0, 0.01)',
+            marginBottom: 24,
+          }}
+        >
+          <Text className="text-xs font-black text-slate-500 dark:text-slate-400 uppercase tracking-widest mb-2 ml-1">
+            Beta Tester Access
+          </Text>
+          <View className="flex-row gap-2.5">
+            <TextInput
+              value={promoCode}
+              onChangeText={(text) => {
+                setPromoCode(text);
+                setPromoError(null);
+              }}
+              placeholder="Enter Beta Promo Code"
+              placeholderTextColor={colorScheme === 'dark' ? '#94A3B8' : '#64748B'}
+              autoCapitalize="characters"
+              className="flex-1 bg-slate-200/40 dark:bg-slate-800/40 rounded-2xl px-4 py-3 text-on-surface font-bold text-sm border border-slate-200/20 dark:border-slate-800/20 focus:border-primary"
+            />
+            <Pressable
+              onPress={handleApplyPromoCode}
+              disabled={!promoCode.trim()}
+              className={`px-5 py-3 rounded-2xl items-center justify-center active:scale-95 ${promoCode.trim() ? 'bg-primary' : 'bg-red-500/30 opacity-50'}`}
+            >
+              <Text className="text-on-primary font-black text-xs uppercase tracking-wider">
+                Apply
+              </Text>
+            </Pressable>
+          </View>
+          {promoError && (
+            <Text className="text-primary text-[10px] font-black mt-2 ml-2 tracking-wide">
+              {promoError}
+            </Text>
+          )}
+        </AdaptiveGlass>
 
         {/* Error Messages */}
         {errorMsg && (
@@ -317,7 +382,7 @@ export default function PaywallPage() {
             disabled={isSubscribing}
             className="w-full py-4 bg-primary rounded-[24px] items-center justify-center shadow-lg active:scale-[0.98]"
             style={{
-              shadowColor: '#b61722',
+              shadowColor: theme.primary,
               shadowOffset: { width: 0, height: 6 },
               shadowOpacity: 0.25,
               shadowRadius: 8,
@@ -345,6 +410,18 @@ export default function PaywallPage() {
               <Text className="text-xs font-bold text-on-surface-variant/75 underline">Maybe Later</Text>
             </Pressable>
           </View>
+          <Text className="text-[10px] text-on-surface-variant/70 text-center leading-relaxed px-4">
+            Subscriptions renew automatically unless canceled at least 24 hours before the current period ends.
+            Manage or cancel subscriptions in your store account.
+          </Text>
+          <View className="flex-row justify-center gap-6">
+            <Pressable accessibilityRole="link" onPress={() => Linking.openURL(PRIVACY_POLICY_URL)}>
+              <Text className="text-xs font-bold text-on-surface-variant/75 underline">Privacy Policy</Text>
+            </Pressable>
+            <Pressable accessibilityRole="link" onPress={() => Linking.openURL(TERMS_OF_USE_URL)}>
+              <Text className="text-xs font-bold text-on-surface-variant/75 underline">Terms of Use</Text>
+            </Pressable>
+          </View>
         </View>
       </ScrollView>
 
@@ -366,7 +443,7 @@ export default function PaywallPage() {
               Purchase Successful!
             </Text>
             <Text className="text-sm text-on-surface-variant text-center leading-relaxed">
-              Welcome to **MSCW Pro**. Your unlimited focus tools are now active.
+              Welcome to {BRAND.premiumName}. Your expanded focus tools are now active.
             </Text>
           </Animated.View>
         </Animated.View>

@@ -42,6 +42,7 @@ describe('useFirebaseSync Hook Tests', () => {
   let renderer: any = null;
 
   beforeEach(() => {
+    jest.useFakeTimers();
     jest.clearAllMocks();
     mockSet.mockReset();
     mockGet.mockReset();
@@ -85,6 +86,7 @@ describe('useFirebaseSync Hook Tests', () => {
       });
       renderer = null;
     }
+    jest.useRealTimers();
   });
 
   it('should not push to cloud on first load (hydration)', async () => {
@@ -127,6 +129,11 @@ describe('useFirebaseSync Hook Tests', () => {
     // Modify a task (should trigger PUSH)
     await act(async () => {
       useAppStore.getState().addTask({ title: 'New Task' });
+    });
+
+    await act(async () => {
+      jest.advanceTimersByTime(1200);
+      await Promise.resolve();
     });
 
     expect(mockSet).toHaveBeenCalledTimes(1);
@@ -173,4 +180,3 @@ describe('useFirebaseSync Hook Tests', () => {
     expect(mockSet).not.toHaveBeenCalled();
   });
 });
-

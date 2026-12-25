@@ -4,20 +4,28 @@ import { useColorScheme } from '../hooks/use-color-scheme';
 import { useRouter } from 'expo-router';
 import { useAppStore } from '../store';
 import { SafeScreen } from '../components/SafeScreen';
-import { PlusCircle, X, Search, Trash2, Sparkles, ArrowDownCircle, ShieldAlert, CheckCircle2 } from 'lucide-react-native';
+import { PlusCircle, X, Search, Trash2, Sparkles, ArrowDownCircle, ShieldAlert, CheckCircle2, Pencil } from 'lucide-react-native';
 import { SwipeableCard } from '../components/SwipeableCard';
+import { TaskEditorModal } from '../components/TaskEditorModal';
 import { Task } from '../types';
 import * as Haptics from 'expo-haptics';
 import { useAccentTheme } from '../hooks/useAccentTheme';
 import { AdaptiveGlass } from '../components/ui/AdaptiveGlass';
 import { AISprintArchitectDrawer } from '../components/AISprintArchitectDrawer';
 
-const BacklogItem = React.memo(function BacklogItem({ task }: { task: Task }) {
+const BacklogItem = React.memo(function BacklogItem({
+  task,
+  onEdit,
+}: {
+  task: Task;
+  onEdit: (id: string) => void;
+}) {
   const theme = useAccentTheme();
   const colorScheme = useColorScheme();
   const isDark = colorScheme === 'dark';
   const updateTask = useAppStore(state => state.updateTask);
   const deleteTask = useAppStore(state => state.deleteTask);
+  const pushUndoSnapshot = useAppStore(state => state.pushUndoSnapshot);
   return (
     <SwipeableCard
       leftAction={{
@@ -33,26 +41,33 @@ const BacklogItem = React.memo(function BacklogItem({ task }: { task: Task }) {
         label: 'Delete',
         backgroundColor: '#ef4444',
         onTrigger: () => {
+          pushUndoSnapshot(`Deleted "${task.title}"`);
           deleteTask(task.id);
         },
       }}
       hapticsEnabled={useAppStore.getState().settings.hapticsEnabled}
     >
-      <AdaptiveGlass
-        isInteractive
-        style={{
-          padding: 16,
-          borderRadius: 16,
-          borderWidth: 1,
-          borderColor: isDark ? 'rgba(255, 255, 255, 0.08)' : 'rgba(0, 0, 0, 0.06)',
-          boxShadow: isDark ? '0 4px 16px rgba(0, 0, 0, 0.2)' : '0 4px 12px rgba(0, 0, 0, 0.03)',
-          flexDirection: 'row',
-          justifyContent: 'space-between',
-          alignItems: 'center',
-          flexWrap: 'wrap',
-          marginBottom: 12,
-        }}
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={`Open editor for ${task.title}`}
+        onPress={() => onEdit(task.id)}
+        className="active:opacity-90"
       >
+        <AdaptiveGlass
+          isInteractive
+          style={{
+            padding: 16,
+            borderRadius: 16,
+            borderWidth: 1,
+            borderColor: isDark ? 'rgba(255, 255, 255, 0.08)' : 'rgba(0, 0, 0, 0.06)',
+            boxShadow: isDark ? '0 4px 16px rgba(0, 0, 0, 0.2)' : '0 4px 12px rgba(0, 0, 0, 0.03)',
+            flexDirection: 'row',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+            flexWrap: 'wrap',
+            marginBottom: 12,
+          }}
+        >
         <View className="flex-1 mr-4 min-w-[200px]">
           <Text selectable={true} className="font-bold text-on-surface text-base">{task.title}</Text>
           {task.description ? (
@@ -94,10 +109,21 @@ const BacklogItem = React.memo(function BacklogItem({ task }: { task: Task }) {
             )}
           </View>
         </View>
-        <View className="bg-slate-200/40 dark:bg-slate-800/40 px-3 py-1.5 rounded-full border border-slate-200/30 dark:border-slate-800/30">
-          <Text className="text-xs font-black text-slate-650 dark:text-slate-300 uppercase tracking-widest">Unsorted</Text>
+        <View className="flex-row items-center gap-2">
+          <View className="bg-slate-200/40 dark:bg-slate-800/40 px-3 py-1.5 rounded-full border border-slate-200/30 dark:border-slate-800/30">
+            <Text className="text-xs font-black text-slate-650 dark:text-slate-300 uppercase tracking-widest">Unsorted</Text>
+          </View>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={`Edit ${task.title}`}
+            onPress={() => onEdit(task.id)}
+            className="p-2 rounded-xl bg-slate-200/40 dark:bg-slate-800/40 active:opacity-70"
+          >
+            <Pencil size={14} color={isDark ? '#cbd5e1' : '#475569'} />
+          </Pressable>
         </View>
-      </AdaptiveGlass>
+        </AdaptiveGlass>
+      </Pressable>
     </SwipeableCard>
   );
 });
@@ -120,6 +146,7 @@ export default function BacklogPage() {
 
   const [isArchitectOpen, setIsArchitectOpen] = useState(false);
   const [architectTaskId, setArchitectTaskId] = useState<string | null>(null);
+  const [editingTaskId, setEditingTaskId] = useState<string | null>(null);
 
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedTag, setSelectedTag] = useState<string | null>(null);
@@ -170,7 +197,7 @@ export default function BacklogPage() {
       }
       Alert.alert(
         "Task Limit Reached",
-        "Free tier is limited to 10 active tasks. Upgrade to Premium to enjoy unlimited active tasks, custom capacity, AI triage, and integrations!",
+        "Free tier is limited to 10 active tasks. Upgrade to Premium to enjoy unlimited active tasks, custom capacity, smart triage, and integrations!",
         [
           { text: "Cancel", style: "cancel" },
           { text: "View Premium Plans", onPress: () => router.push('/paywall'), style: "default" }
@@ -218,7 +245,7 @@ export default function BacklogPage() {
               }
               Alert.alert(
                 "Task Limit Reached",
-                "Free tier is limited to 10 active tasks. Upgrade to Premium to enjoy unlimited active tasks, custom capacity, AI triage, and integrations!",
+                "Free tier is limited to 10 active tasks. Upgrade to Premium to enjoy unlimited active tasks, custom capacity, smart triage, and integrations!",
                 [
                   { text: "Cancel", style: "cancel" },
                   { text: "View Premium Plans", onPress: () => router.push('/paywall'), style: "default" }
@@ -491,7 +518,7 @@ export default function BacklogPage() {
                         className="flex-1 py-2 bg-slate-200/40 dark:bg-slate-850/40 border border-slate-300/10 dark:border-slate-800/10 rounded-xl flex-row items-center justify-center gap-1 active:opacity-75"
                       >
                         <ArrowDownCircle size={12} color="#8a929b" />
-                        <Text className="text-[9px] font-black text-slate-600 dark:text-slate-300 uppercase tracking-widest">Won\'t</Text>
+                        <Text className="text-[9px] font-black text-slate-600 dark:text-slate-300 uppercase tracking-widest">{"Won't"}</Text>
                       </Pressable>
 
                       {task.points && task.points >= 3 ? (
@@ -515,6 +542,7 @@ export default function BacklogPage() {
                           if (settings.hapticsEnabled) {
                             Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
                           }
+                          useAppStore.getState().pushUndoSnapshot(`Deleted "${task.title}"`);
                           useAppStore.getState().deleteTask(task.id);
                         }}
                         className="flex-1 py-2 bg-red-500/10 border border-red-500/25 rounded-xl flex-row items-center justify-center gap-1 active:opacity-75"
@@ -629,9 +657,9 @@ export default function BacklogPage() {
       </AdaptiveGlass>
 
       {/* Task List */}
-      <View className="flex-col gap-4">
+      <View className="flex-col gap-4 pb-24">
         {filteredTasks.map(task => (
-            <BacklogItem key={task.id} task={task} />
+            <BacklogItem key={task.id} task={task} onEdit={setEditingTaskId} />
         ))}
         {filteredTasks.length === 0 && (
             <View className="py-16 items-center justify-center border-2 border-dashed border-outline-variant/60 rounded-3xl bg-surface-container/20">
@@ -648,6 +676,12 @@ export default function BacklogPage() {
           setArchitectTaskId(null);
         }}
         initialTaskId={architectTaskId}
+      />
+
+      <TaskEditorModal
+        visible={editingTaskId !== null}
+        taskId={editingTaskId}
+        onClose={() => setEditingTaskId(null)}
       />
     </SafeScreen>
   );

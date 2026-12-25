@@ -12,6 +12,8 @@ import { useAccentTheme } from '../hooks/useAccentTheme';
 import Svg, { Rect, Path, Circle, Line, Text as SvgText, G } from 'react-native-svg';
 import { SprintScorecardModal } from '../components/SprintScorecardModal';
 import { ConfettiReward, ConfettiRewardRef } from '../components/ConfettiReward';
+import { AuthGate } from '../components/AuthGate';
+import { FormattedCoachText } from '../components/FormattedCoachText';
 
 export default function AnalyticsPage() {
   const router = useRouter();
@@ -364,7 +366,12 @@ export default function AnalyticsPage() {
   };
 
   return (
-    <SafeScreen className="flex-1 bg-background relative">
+    <AuthGate
+      title="Unlock Analytics & Trends"
+      description="Track your daily sprint completions, points capacity, and discipline streaks over time with cross-device secure synchronization."
+      icon={TrendingUp}
+    >
+      <SafeScreen className="flex-1 bg-background relative" scrollable={false}>
       <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 60 }}>
         
         <View className="flex-row items-center gap-3 mb-8 mt-4">
@@ -428,12 +435,12 @@ export default function AnalyticsPage() {
                 agilityGrade = 'D';
                 gradeColor = 'text-orange-500';
                 gradeBg = 'bg-orange-500/10';
-                advice = 'Critical friction overload! Stale tasks are decaying in the backlog, blocking team momentum. Drop stale tasks using the Backlog Friction Optimizer or trigger AI Splits now!';
+                advice = 'Critical friction overload! Stale tasks are decaying in the backlog, blocking team momentum. Drop stale tasks using the Backlog Friction Optimizer or split them into focused steps now!';
               } else {
                 agilityGrade = 'F';
                 gradeColor = 'text-red-500';
                 gradeBg = 'bg-red-500/10';
-                advice = 'Critical friction overload! Stale tasks are decaying in the backlog, blocking team momentum. Drop stale tasks using the Backlog Friction Optimizer or trigger AI Splits now!';
+                advice = 'Critical friction overload! Stale tasks are decaying in the backlog, blocking team momentum. Drop stale tasks using the Backlog Friction Optimizer or split them into focused steps now!';
               }
 
               return (
@@ -537,7 +544,7 @@ export default function AnalyticsPage() {
                   </View>
                   <View>
                     <Text className="text-on-surface font-black text-xl tracking-tight">Daily Coach</Text>
-                    <Text className="text-xs font-black uppercase tracking-widest text-primary">AI Assistant</Text>
+                    <Text className="text-xs font-black uppercase tracking-widest text-primary">Daily Coach</Text>
                   </View>
                 </View>
                 
@@ -558,9 +565,7 @@ export default function AnalyticsPage() {
                 </View>
               ) : settings.latestAiCoachMessage ? (
                 <View className="bg-surface-container-lowest/40 border border-slate-200/20 dark:border-slate-800/20 p-4 rounded-2xl mb-2">
-                  <Text className="text-on-surface text-sm leading-relaxed font-medium">
-                    {settings.latestAiCoachMessage}
-                  </Text>
+                  <FormattedCoachText markdown={settings.latestAiCoachMessage} />
                   {settings.lastCoachGeneratedDate ? (
                     <Text className="text-xs text-slate-650/60 dark:text-slate-300/60 font-black uppercase tracking-wider mt-3 text-right">
                       Retrospective • {settings.lastCoachGeneratedDate}
@@ -604,22 +609,24 @@ export default function AnalyticsPage() {
               <Text className="text-xs text-on-surface-variant mb-4">Track completion rates, story point capacity trends, and efficiency metrics across your sprints.</Text>
 
               {sprints.length === 0 ? (
-                // Blank state calling simulation
+                // Blank state
                 <View className="border border-dashed border-slate-200/40 dark:border-slate-800/40 p-6 rounded-2xl items-center gap-4 bg-surface-container-low/30">
                   <AlertCircle size={32} color={isDark ? '#4b5563' : '#9ca3af'} />
                   <View className="items-center">
                     <Text className="text-sm font-black text-on-surface text-center">No Sprint History Found</Text>
                     <Text className="text-xs text-on-surface-variant text-center mt-1 px-4 leading-4">
-                      Complete daily retrospects to build real velocity logs, or instantly mock past sprints to preview high-end charts.
+                      Complete daily retrospects to build real velocity logs and unlock trend charts.
                     </Text>
                   </View>
-                  <Pressable
-                    onPress={generateSimulatedSprints}
-                    style={{ backgroundColor: theme.primary }}
-                    className="px-5 py-3 rounded-xl active:opacity-95 shadow-sm"
-                  >
-                    <Text className="text-on-primary font-black text-xs uppercase tracking-widest">Simulate 5 Sprints</Text>
-                  </Pressable>
+                  {__DEV__ && (
+                    <Pressable
+                      onPress={generateSimulatedSprints}
+                      style={{ backgroundColor: theme.primary }}
+                      className="px-5 py-3 rounded-xl active:opacity-95 shadow-sm"
+                    >
+                      <Text className="text-on-primary font-black text-xs uppercase tracking-widest">Simulate 5 Sprints</Text>
+                    </Pressable>
+                  )}
                 </View>
               ) : (
                 // Visual SVG Velocity chart
@@ -741,16 +748,17 @@ export default function AnalyticsPage() {
                   : `You've stayed within your daily capacity for ${settings.currentStreakDays} consecutive days. Great balance!`}
               </Text>
 
-              {/* Dev Simulate Button */}
-              <Pressable 
-                onPress={simulateDayCompletion}
-                style={{ backgroundColor: isUnderCapacity ? theme.primary : '#b61722' }}
-                className="py-3.5 rounded-2xl flex-row items-center justify-center gap-2 active:opacity-90 shadow-sm"
-              >
-                <Text className="font-black uppercase tracking-wider text-xs text-on-primary">
-                  Simulate Day End
-                </Text>
-              </Pressable>
+              {__DEV__ && (
+                <Pressable 
+                  onPress={simulateDayCompletion}
+                  style={{ backgroundColor: isUnderCapacity ? theme.primary : '#b61722' }}
+                  className="py-3.5 rounded-2xl flex-row items-center justify-center gap-2 active:opacity-90 shadow-sm"
+                >
+                  <Text className="font-black uppercase tracking-wider text-xs text-on-primary">
+                    Simulate Day End
+                  </Text>
+                </Pressable>
+              )}
             </AdaptiveGlass>
 
             {/* Status Info */}
@@ -772,9 +780,9 @@ export default function AnalyticsPage() {
                 </View>
                 <View className="items-center">
                   <Text className="text-xs font-black uppercase tracking-widest text-primary mb-1">PRO FEATURES</Text>
-                  <Text className="text-on-surface font-black text-xl text-center tracking-tight">Unlock Advanced Analytics & AI Coach</Text>
+                  <Text className="text-on-surface font-black text-xl text-center tracking-tight">Unlock Advanced Analytics & Daily Coach</Text>
                   <Text className="text-xs text-on-surface-variant text-center mt-2 font-medium leading-relaxed">
-                    Supercharge your focus with Velocity charts, discipline streaks, and daily retrospectives driven by your personal AI coach.
+                    Supercharge your focus with velocity charts, discipline streaks, and locally generated daily retrospectives.
                   </Text>
                 </View>
                 <Pressable 
@@ -842,5 +850,6 @@ export default function AnalyticsPage() {
         </View>
       )}
     </SafeScreen>
+    </AuthGate>
   );
 }

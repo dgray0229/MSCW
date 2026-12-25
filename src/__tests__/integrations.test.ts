@@ -1,5 +1,13 @@
 import { useAppStore } from '../store';
 import { IntegrationManager, logIntegrationEvent } from '../lib/integrationManager';
+import * as Calendar from 'expo-calendar';
+import { Platform } from 'react-native';
+
+jest.mock('../lib/webGoogleOAuth', () => ({
+  getCachedGoogleWebAccessToken: jest.fn().mockReturnValue('mock-web-token'),
+  requestGoogleWebAccessToken: jest.fn().mockResolvedValue('mock-web-token'),
+  revokeGoogleWebAccessToken: jest.fn(),
+}));
 
 // Mock AsyncStorage
 jest.mock('@react-native-async-storage/async-storage', () =>
@@ -11,6 +19,8 @@ jest.mock('expo-notifications', () => ({
   setNotificationHandler: jest.fn(),
   getPermissionsAsync: jest.fn().mockResolvedValue({ status: 'granted' }),
   requestPermissionsAsync: jest.fn().mockResolvedValue({ status: 'granted' }),
+  getAllScheduledNotificationsAsync: jest.fn().mockResolvedValue([]),
+  cancelScheduledNotificationAsync: jest.fn().mockResolvedValue(null),
   cancelAllScheduledNotificationsAsync: jest.fn().mockResolvedValue(null),
   scheduleNotificationAsync: jest.fn().mockResolvedValue('test-notification-id'),
   SchedulableTriggerInputTypes: {
@@ -60,7 +70,7 @@ global.fetch = jest.fn().mockImplementation((url: string, options?: any) => {
     if (options?.method === 'POST') {
       return Promise.resolve({
         ok: true,
-        json: () => Promise.resolve({ id: 'google-tasks-list-id', title: 'MSCW' })
+        json: () => Promise.resolve({ id: 'google-tasks-list-id', title: 'Lithe' })
       });
     }
     return Promise.resolve({
@@ -80,8 +90,10 @@ global.fetch = jest.fn().mockImplementation((url: string, options?: any) => {
   });
 });
 
-describe('MSCW Integration Engine Tests', () => {
+describe('Lithe Integration Engine Tests', () => {
   beforeEach(() => {
+    jest.clearAllMocks();
+    Object.defineProperty(Platform, 'OS', { configurable: true, value: 'ios' });
     // Reset Zustand store state before each test
     useAppStore.setState({
       _hasHydrated: true,
@@ -225,5 +237,120 @@ describe('MSCW Integration Engine Tests', () => {
     );
     expect(calendarLog).toBeDefined();
     expect(calendarLog?.message).toContain('09:00 AM');
+  });
+
+  it('moves an Aug 2 evening task after a conflicting native calendar event', async () => {
+    const wovvoStart = new Date(2026, 7, 2, 19, 15);
+    const wovvoEnd = new Date(2026, 7, 2, 20, 15);
+    (Calendar.getEventsAsync as jest.Mock).mockResolvedValueOnce([{
+      id: 'wovvo-call',
+      title: 'Wovvo UGC roadmap call',
+      startDate: wovvoStart,
+      endDate: wovvoEnd,
+      allDay: false,
+    }]);
+    useAppStore.setState({
+      tasks: [{
+        id: 'aug-2-evening',
+        title: 'Finish UGC brief',
+        points: 2,
+        priority: 'must',
+        status: 'sprint',
+        completed: false,
+        createdAt: new Date(2026, 7, 1).toISOString(),
+        phase: 'evening',
+        scheduledDate: '2026-08-02',
+      }],
+      settings: {
+        ...useAppStore.getState().settings,
+        calendarConnected: true,
+        selectedCalendarId: 'mock-calendar-id',
+        selectedCalendarName: 'Work Calendar',
+      },
+    });
+
+    await IntegrationManager.syncIntegrations(true);
+
+    const created = (Calendar.createEventAsync as jest.Mock).mock.calls[0][1];
+    expect(created.startDate).toEqual(new Date(2026, 7, 2, 20, 30));
+    expect(created.endDate).toEqual(new Date(2026, 7, 2, 21, 30));
+  });
+
+  it('moves an Aug 2 evening task after a conflicting Google Calendar event on web', async () => {
+    Object.defineProperty(Platform, 'OS', { configurable: true, value: 'web' });
+    (global.fetch as jest.Mock)
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({ items: [{
+          id: 'wovvo-call',
+          summary: 'Wovvo UGC roadmap call',
+          start: { dateTime: '2026-08-02T19:15:00-07:00' },
+          end: { dateTime: '2026-08-02T20:15:00-07:00' },
+        }] }),
+      })
+      .mockResolvedValueOnce({ ok: true, json: async () => ({}) });
+    useAppStore.setState({
+      tasks: [{
+        id: 'aug-2-evening-web',
+        title: 'Finish UGC brief',
+        points: 2,
+        priority: 'must',
+        status: 'sprint',
+        completed: false,
+        createdAt: new Date(2026, 7, 1).toISOString(),
+        phase: 'evening',
+        scheduledDate: '2026-08-02',
+      }],
+      settings: {
+        ...useAppStore.getState().settings,
+        calendarConnected: true,
+        selectedCalendarId: 'primary',
+        selectedCalendarName: 'Google Calendar',
+      },
+    });
+
+    await IntegrationManager.syncIntegrations(true);
+
+    const createRequest = (global.fetch as jest.Mock).mock.calls.find(([, options]) => options?.method === 'POST');
+    const body = JSON.parse(createRequest[1].body);
+    expect(new Date(body.start.dateTime)).toEqual(new Date(2026, 7, 2, 20, 30));
+    expect(new Date(body.end.dateTime)).toEqual(new Date(2026, 7, 2, 21, 30));
+  });
+
+  it('cancels only calendar reminders while preserving daily reminders and uses local timezone', async () => {
+    const Notifications = require('expo-notifications');
+    (Notifications.getAllScheduledNotificationsAsync as jest.Mock).mockResolvedValueOnce([
+      { identifier: 'daily-1', content: { data: { litheDailyReminder: 'planning' } } },
+      { identifier: 'cal-old', content: { data: { litheCalendarReminder: true } } },
+    ]);
+
+    useAppStore.setState({
+      tasks: [{
+        id: 'tz-task',
+        title: 'Local TZ Event',
+        points: 2,
+        priority: 'must',
+        status: 'today',
+        completed: false,
+        createdAt: new Date().toISOString(),
+        phase: 'morning',
+      }],
+      settings: {
+        ...useAppStore.getState().settings,
+        calendarConnected: true,
+        selectedCalendarId: 'mock-calendar-id',
+        selectedCalendarName: 'Work Calendar',
+      },
+    });
+
+    await IntegrationManager.syncIntegrations(true);
+
+    expect(Notifications.cancelAllScheduledNotificationsAsync).not.toHaveBeenCalled();
+    expect(Notifications.cancelScheduledNotificationAsync).toHaveBeenCalledWith('cal-old');
+    expect(Notifications.cancelScheduledNotificationAsync).not.toHaveBeenCalledWith('daily-1');
+
+    const created = (Calendar.createEventAsync as jest.Mock).mock.calls[0][1];
+    const expectedTz = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
+    expect(created.timeZone).toBe(expectedTz);
   });
 });

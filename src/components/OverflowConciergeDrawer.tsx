@@ -3,6 +3,7 @@ import { View, Text, Pressable, ScrollView } from 'react-native';
 import Animated, { FadeIn, FadeOut, SlideInDown, SlideOutDown } from 'react-native-reanimated';
 import { X, Sparkles, Inbox, Calendar, CheckCircle } from 'lucide-react-native';
 import { useAppStore } from '../store';
+import { useAccentTheme } from '../hooks/useAccentTheme';
 import { Task } from '../types';
 import { getOverflowRecommendations } from '../lib/aiPlanner';
 import * as Haptics from 'expo-haptics';
@@ -17,6 +18,7 @@ export function OverflowConciergeDrawer({ visible, onClose }: OverflowConciergeD
   const settings = useAppStore(state => state.settings);
   const updateTask = useAppStore(state => state.updateTask);
   const updateSettings = useAppStore(state => state.updateSettings);
+  const theme = useAccentTheme();
 
   const boardTasks = tasks.filter(t => t.status === 'today' && !t.completed);
   const [actions, setActions] = useState<Record<string, 'backlog' | 'keep'>>({});
@@ -86,7 +88,7 @@ export function OverflowConciergeDrawer({ visible, onClose }: OverflowConciergeD
         <View className="flex-row justify-between items-center mb-4">
           <View className="flex-row items-center gap-2">
             <View className="bg-primary/10 p-2 rounded-2xl">
-              <Sparkles size={20} color="#b61722" />
+              <Sparkles size={20} color={theme.primary} />
             </View>
             <View>
               <Text className="text-2xl font-black text-on-surface tracking-tight">Overflow Concierge</Text>
@@ -120,7 +122,7 @@ export function OverflowConciergeDrawer({ visible, onClose }: OverflowConciergeD
         ) : (
           <View className="gap-4 flex-1">
             <Text className="text-slate-500 dark:text-slate-400 font-medium text-xs leading-relaxed">
-              You have {boardTasks.length} uncompleted tasks remaining. To stay within your daily capacity limit, your AI assistant recommends moving non-critical items back to the Backlog.
+              You have {boardTasks.length} uncompleted tasks remaining. To stay within your daily capacity limit, the planner recommends moving non-critical items back to the Backlog.
             </Text>
 
             <ScrollView className="flex-1 gap-3 pr-1" showsVerticalScrollIndicator={false}>
@@ -162,8 +164,8 @@ export function OverflowConciergeDrawer({ visible, onClose }: OverflowConciergeD
                       <View className="bg-surface-container-high/40 p-3 rounded-2xl border border-outline-variant/10">
                         <Text className="text-xs text-slate-500 dark:text-slate-400 leading-normal font-medium">
                           {isMust 
-                            ? "Must-Have: AI recommends keeping this as a high-focus morning goal for tomorrow."
-                            : "Lower Priority: AI recommends sending this to the backlog to prevent burnout."
+                            ? "Must-Have: Keep this as a high-focus morning goal for tomorrow."
+                            : "Lower Priority: Send this to the backlog to protect tomorrow's capacity."
                           }
                         </Text>
                       </View>

@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { View, Text, Pressable, ScrollView, Animated, Dimensions, TextInput } from 'react-native';
 import { useAppStore } from '../store';
 import { useAccentTheme } from '../hooks/useAccentTheme';
+import { useColorScheme } from '../hooks/use-color-scheme';
 import { Sparkles, X, ChevronRight, Check, Layers, AlertCircle, Wrench } from 'lucide-react-native';
 import * as Haptics from 'expo-haptics';
 import { Task } from '../types';
@@ -17,6 +18,7 @@ const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
 
 export function AISprintArchitectDrawer({ isOpen, onClose, initialTaskId }: AISprintArchitectDrawerProps) {
   const theme = useAccentTheme();
+  const isDark = useColorScheme() === 'dark';
   const tasks = useAppStore(state => state.tasks);
   const addTask = useAppStore(state => state.addTask);
   const deleteTask = useAppStore(state => state.deleteTask);
@@ -142,7 +144,7 @@ export function AISprintArchitectDrawer({ isOpen, onClose, initialTaskId }: AISp
     decomposedSubtasks.forEach(sub => {
       addTask({
         title: sub.title,
-        description: `Split from: "${selectedTask.title}" using AI Sprint Architect.`,
+        description: `Split from: "${selectedTask.title}" using Sprint Architect.`,
         points: sub.points,
         priority: selectedTask.priority,
         status: selectedTask.status,
@@ -197,12 +199,12 @@ export function AISprintArchitectDrawer({ isOpen, onClose, initialTaskId }: AISp
               <Sparkles size={18} color={theme.primary} />
             </View>
             <View>
-              <Text className="text-lg font-black text-on-surface tracking-tight">AI Sprint Architect</Text>
+              <Text className="text-lg font-black text-on-surface tracking-tight">Sprint Architect</Text>
               <Text className="text-xs uppercase font-black tracking-widest text-slate-600 dark:text-slate-300">Cognitive Point Decomposer</Text>
             </View>
           </View>
           <Pressable onPress={onClose} className="p-2 bg-surface-variant/30 rounded-full active:opacity-75">
-            <X size={18} color="#191c20" />
+            <X size={18} color={isDark ? '#f8fafc' : '#191c20'} />
           </Pressable>
         </View>
 
@@ -264,7 +266,7 @@ export function AISprintArchitectDrawer({ isOpen, onClose, initialTaskId }: AISp
               <View className="py-16 items-center justify-center border border-dashed border-outline-variant/30 rounded-2xl bg-surface-container-low/20">
                 <Text className="text-slate-600 dark:text-slate-300 font-bold text-xs">No massive tasks active</Text>
                 <Text className="text-xs text-slate-650 dark:text-slate-400 mt-1 text-center px-6">
-                  Only tasks in your active boards with 3 or more points can be decomposed by the AI Coach.
+                  Only tasks in your active boards with 3 or more points can be decomposed into focused steps.
                 </Text>
               </View>
             )}
@@ -287,7 +289,7 @@ export function AISprintArchitectDrawer({ isOpen, onClose, initialTaskId }: AISp
 
               <View className="flex-row items-center gap-2 mb-4">
                 <Wrench size={14} color={theme.primary} />
-                <Text className="text-xs font-black uppercase tracking-widest text-slate-600 dark:text-slate-350">AI Engineered Decomposition</Text>
+                <Text className="text-xs font-black uppercase tracking-widest text-slate-600 dark:text-slate-350">Suggested Decomposition</Text>
               </View>
 
               {/* Subtask Editor List */}
@@ -344,7 +346,11 @@ export function AISprintArchitectDrawer({ isOpen, onClose, initialTaskId }: AISp
                         {balanceDiff === 0 ? 'Capacity Balance Correct' : 'Capacity Skew Warning'}
                       </Text>
                       <Text className="text-xs text-slate-650 dark:text-slate-300 mt-0.5">
-                        Decomposed total is **{totalDecomposed} pts** (Original task was **{originalPoints} pts**). {balanceDiff === 0 ? 'Points map perfectly!' : `Points skew by ${balanceDiff > 0 ? '+' : ''}${balanceDiff} pts.`}
+                        Decomposed total is{' '}
+                        <Text className="font-black text-on-surface">{totalDecomposed} pts</Text>
+                        {' '}(Original task was{' '}
+                        <Text className="font-black text-on-surface">{originalPoints} pts</Text>
+                        ). {balanceDiff === 0 ? 'Points map perfectly!' : `Points skew by ${balanceDiff > 0 ? '+' : ''}${balanceDiff} pts.`}
                       </Text>
                     </View>
                   </View>

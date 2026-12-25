@@ -2,10 +2,10 @@ import { Platform } from 'react-native';
 import Purchases, { LOG_LEVEL, PurchasesPackage, CustomerInfo } from 'react-native-purchases';
 import RevenueCatUI from 'react-native-purchases-ui';
 import { useAppStore } from '../store';
+import { getRevenueCatApiKey } from './revenueCatConfig';
 
-// Default API Key provided by the user
-const REVENUECAT_API_KEY = 'test_CcIQClCwvFMyzCWkkNTEuUWqTCo';
 export const ENTITLEMENT_ID = 'MSCW Pro';
+let revenueCatConfigured = false;
 
 /**
  * Synchronizes the premium status with the global Zustand store
@@ -20,26 +20,40 @@ export const updatePremiumStore = (isActive: boolean) => {
 
 export const initRevenueCat = async () => {
   try {
+    const apiKey = getRevenueCatApiKey(Platform.OS);
+    if (!apiKey) {
+      console.warn(`RevenueCat is not configured for ${Platform.OS}.`);
+      return;
+    }
+
     // Enable debug logs in development for easy troubleshooting
     if (__DEV__) {
       await Purchases.setLogLevel(LOG_LEVEL.DEBUG);
     }
 
-    // Configure SDK with platform-specific keys, falling back to the user's key
-    const apiKey = Platform.select({
-      ios: process.env.EXPO_PUBLIC_RC_IOS_KEY || REVENUECAT_API_KEY,
-      android: process.env.EXPO_PUBLIC_RC_ANDROID_KEY || REVENUECAT_API_KEY,
-      default: REVENUECAT_API_KEY,
-    });
-
-    await Purchases.configure({ apiKey });
-    console.log('RevenueCat initialized successfully with key:', apiKey);
+    const appUserID = useAppStore.getState().settings.user?.uid || undefined;
+    await Purchases.configure({ apiKey, appUserID });
+    revenueCatConfigured = true;
+    console.log('RevenueCat initialized successfully.');
 
     // Fetch and check initial premium status on launch
     const isPro = await checkPremiumStatus();
     updatePremiumStore(isPro);
   } catch (error) {
     console.error('Failed to initialize RevenueCat:', error);
+  }
+};
+
+export const syncRevenueCatUser = async (appUserID: string | null) => {
+  if (!revenueCatConfigured) return;
+  try {
+    const customerInfo = appUserID
+      ? (await Purchases.logIn(appUserID)).customerInfo
+      : await Purchases.logOut();
+    updatePremiumStore(customerInfo.entitlements.active[ENTITLEMENT_ID] !== undefined);
+  } catch (error) {
+    console.error('Failed to synchronize RevenueCat user identity:', error);
+    updatePremiumStore(false);
   }
 };
 
@@ -54,12 +68,8 @@ export const checkPremiumStatus = async (): Promise<boolean> => {
     return isActive;
   } catch (error) {
     console.error('Failed to retrieve customer info:', error);
-    // Fall back to local Zustand premium state if offline or failed
-    try {
-      return useAppStore.getState().settings.isPremium;
-    } catch {
-      return false;
-    }
+    updatePremiumStore(false);
+    return false;
   }
 };
 

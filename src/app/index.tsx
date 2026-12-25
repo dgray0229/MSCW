@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { View, Text, Pressable, TextInput, Platform, ActivityIndicator } from 'react-native';
 import { useColorScheme } from '../hooks/use-color-scheme';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAppStore } from '../store';
 import { Priority, Task } from '../types';
 import { deconstructTask } from '../lib/gemini';
@@ -20,9 +21,11 @@ import {
   Search,
   Archive,
   Sun,
-  Moon
+  Moon,
+  Pencil
 } from 'lucide-react-native';
 import { SwipeableCard } from '../components/SwipeableCard';
+import { TaskEditorModal } from '../components/TaskEditorModal';
 import { getTaskIcon } from '../lib/taskUtils';
 import { useRouter } from 'expo-router';
 import { presentPaywallIfNeeded } from '../lib/purchases';
@@ -34,7 +37,13 @@ import * as Haptics from 'expo-haptics';
 import { AITriageDrawer } from '../components/AITriageDrawer';
 import { useAccentTheme } from '../hooks/useAccentTheme';
 import { AdaptiveGlass } from '../components/ui/AdaptiveGlass';
+import { BRAND } from '../constants/brand';
 
+const EDITORIAL_SERIF = Platform.select({
+  ios: 'ui-serif',
+  web: 'var(--font-serif)',
+  default: 'serif',
+});
 
 const COLUMNS: { key: Priority; label: string; icon: any; color: string; tint: string }[] = [
   { key: 'must', label: 'Must', icon: Flame, color: 'text-primary', tint: 'bg-red-500/[0.08] dark:bg-red-950/20' },
@@ -48,6 +57,8 @@ const TaskCard = React.memo(function TaskCard({
   expandedTask,
   setExpandedTask,
   updateTask,
+  pushUndoSnapshot,
+  onEditTask,
   handleZenMode,
   cyclePhase,
   getPhaseEmoji,
@@ -58,6 +69,8 @@ const TaskCard = React.memo(function TaskCard({
   expandedTask: string | null;
   setExpandedTask: (id: string | null) => void;
   updateTask: (id: string, updates: Partial<Task>) => void;
+  pushUndoSnapshot: (label: string) => void;
+  onEditTask: (id: string) => void;
   handleZenMode: (id: string) => void;
   cyclePhase: (id: string, phase?: string) => void;
   getPhaseEmoji: (phase?: string) => string;
@@ -121,6 +134,7 @@ const TaskCard = React.memo(function TaskCard({
           label: 'Archive',
           backgroundColor: '#ef4444',
           onTrigger: () => {
+            pushUndoSnapshot(`Archived "${task.title}"`);
             updateTask(task.id, { status: 'archive' });
           },
         }}
@@ -162,16 +176,26 @@ const TaskCard = React.memo(function TaskCard({
               {task.completed && <CheckCircle2 size={12} color="white" />}
             </Pressable>
             <View className="flex-1">
-              <Pressable 
-                accessibilityRole="button"
-                accessibilityLabel={`Open Zen Mode for ${task.title}`}
-                onPress={() => handleZenMode(task.id)} 
-                className="focus-visible:ring-2 focus-visible:ring-primary focus-visible:outline-none rounded-sm"
-              >
-                <Text selectable={true} className={`font-bold text-on-surface leading-tight ${task.completed || task.priority === 'wont' ? 'line-through' : ''}`}>
-                  {task.title}
-                </Text>
-              </Pressable>
+              <View className="flex-row items-start justify-between gap-2">
+                <Pressable 
+                  accessibilityRole="button"
+                  accessibilityLabel={`Open Zen Mode for ${task.title}`}
+                  onPress={() => handleZenMode(task.id)} 
+                  className="flex-1 focus-visible:ring-2 focus-visible:ring-primary focus-visible:outline-none rounded-sm"
+                >
+                  <Text selectable={true} className={`font-bold text-on-surface leading-tight ${task.completed || task.priority === 'wont' ? 'line-through' : ''}`}>
+                    {task.title}
+                  </Text>
+                </Pressable>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={`Edit ${task.title}`}
+                  onPress={() => onEditTask(task.id)}
+                  className="p-1.5 -mt-1 -mr-1 rounded-lg bg-surface-container-high/40 active:opacity-70"
+                >
+                  <Pencil size={12} color={isDark ? '#cbd5e1' : '#475569'} />
+                </Pressable>
+              </View>
               
               {((task.tags && task.tags.length > 0) || (task.rolloverCount !== undefined && task.rolloverCount > 0)) && (
                 <View className="flex-row flex-wrap items-center gap-1.5 mt-1.5 mb-2.5">
@@ -253,7 +277,7 @@ const TaskCard = React.memo(function TaskCard({
                     <View className="flex-row items-center justify-center gap-2.5 py-4 px-3 rounded-xl border border-dashed border-primary/30 bg-primary/[0.03] dark:bg-primary/[0.015]">
                       <ActivityIndicator size="small" color={theme.primary} />
                       <Text className={`text-xs font-semibold ${theme.textPrimary} tracking-wide`}>
-                        FocusMust AI is deconstructing task blueprint...
+                        {BRAND.name} is building a task blueprint locally...
                       </Text>
                     </View>
                   ) : (
@@ -350,10 +374,13 @@ export default function BoardPage() {
   const settings = useAppStore(state => state.settings);
   const isSyncing = useAppStore(state => state.isSyncing);
   const updateTask = useAppStore(state => state.updateTask);
+  const pushUndoSnapshot = useAppStore(state => state.pushUndoSnapshot);
   const updateSettings = useAppStore(state => state.updateSettings);
   const router = useRouter();
+  const insets = useSafeAreaInsets();
   
   const [expandedTask, setExpandedTask] = useState<string | null>(null);
+  const [editingTaskId, setEditingTaskId] = useState<string | null>(null);
   const [aiDrawerVisible, setAiDrawerVisible] = useState(false);
   const [overflowDrawerVisible, setOverflowDrawerVisible] = useState(false);
   const [retroVisible, setRetroVisible] = useState(false);
@@ -460,11 +487,15 @@ export default function BoardPage() {
 
   return (
     <View className="flex-1 bg-background relative">
-      <SafeScreen className="flex-1" scrollable={true}>
+      <SafeScreen className="flex-1" scrollable={true} style={{ paddingBottom: insets.bottom + 128 }}>
       {/* Header */}
-      <View className="flex-row justify-between items-start mb-6 flex-wrap gap-4">
-        <View>
-          <Text className="text-4xl font-black text-on-surface tracking-tight">Today</Text>
+      <View className="flex-row justify-between items-start mb-6 flex-wrap gap-5 border-b border-outline-variant/40 pb-5">
+        <View className="max-w-2xl">
+          <View className="flex-row items-center gap-2 mb-2">
+            <View className="w-8 h-[2px] bg-primary" />
+            <Text className="text-[11px] font-black uppercase tracking-[3px] text-primary">Daily dispatch</Text>
+          </View>
+          <Text className="text-5xl md:text-6xl text-on-surface tracking-tight" style={{ fontFamily: EDITORIAL_SERIF, fontWeight: '700' }}>Today</Text>
           <View className="flex-row items-center gap-3 mt-1.5 flex-wrap">
             <Text className="text-slate-500 dark:text-slate-400 font-medium italic">Sprint {settings.sprintNumber} • {daysRemaining} Days Remaining</Text>
             <View className="w-1 h-1 rounded-full bg-slate-500/30 dark:bg-slate-400/30" />
@@ -490,7 +521,7 @@ export default function BoardPage() {
             <Pressable 
               accessibilityRole="button"
               onPress={() => setRetroVisible(true)}
-              className="flex-row items-center gap-1.5 active:opacity-75 bg-red-500/10 dark:bg-red-950/20 px-2 py-0.5 rounded-full"
+              className="flex-row items-center gap-1.5 active:opacity-75 border border-primary/30 px-2.5 py-1 rounded-md"
             >
               <Trophy size={10} color={theme.primary} />
               <Text className="text-xs font-black uppercase tracking-wider text-primary">End Sprint</Text>
@@ -513,12 +544,15 @@ export default function BoardPage() {
               </Text>
             </Animated.View>
           )}
-          <View className="flex-row items-center gap-4 bg-surface-container-highest px-4 py-2 rounded-full shadow-sm">
-            <Text className="text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-widest">Completion</Text>
-            <View className="w-24 md:w-32 h-2.5 bg-surface-container-high rounded-full overflow-hidden">
+          <View className="bg-surface-container-highest px-4 py-3 rounded-xl border border-outline-variant/40 min-w-[190px]">
+            <View className="flex-row justify-between items-baseline mb-2">
+              <Text className="text-[10px] font-black text-slate-500 dark:text-slate-400 uppercase tracking-[2px]">Capacity ledger</Text>
+              <Text className="text-base font-black text-primary">{Math.round(completionPercent)}%</Text>
+            </View>
+            <View className="w-full h-1.5 bg-surface-container-high rounded-full overflow-hidden">
               <View className="h-full bg-primary" style={{ width: `${completionPercent}%` }}></View>
             </View>
-            <Text className="text-sm font-black text-primary">{Math.round(completionPercent)}%</Text>
+            <Text className="text-[10px] mt-2 text-slate-500 dark:text-slate-400 font-bold uppercase tracking-wider">{completedPoints} burned · {totalPoints} planned</Text>
           </View>
 
           {/* Stunning Glassmorphic Dark/Light Toggle */}
@@ -671,7 +705,7 @@ export default function BoardPage() {
       </AdaptiveGlass>
 
       {/* Board Columns */}
-      <View className="flex-1 flex-row gap-4">
+      <View className="flex-1 flex-col md:flex-row md:flex-wrap xl:flex-nowrap gap-4">
         {COLUMNS.map(col => {
           const colTasks = displayedTasks.filter(t => t.priority === col.key);
           const Icon = col.icon;
@@ -700,12 +734,12 @@ export default function BoardPage() {
                      : 'rgba(255, 255, 255, 0.25)'),
                 borderRadius: 24,
               }}
-              className="flex flex-col p-3 border w-full md:w-[23%] md:min-w-[250px] min-h-[300px]"
+              className="flex flex-col p-3 border w-full md:w-[48%] xl:w-[23%] xl:min-w-[250px] min-h-[300px]"
             >
               <View className="flex-row items-center justify-between mb-4 px-2 pt-2">
                 <View className="flex-row items-center gap-2">
                   <Icon size={20} color={col.key === 'must' ? (isDark ? '#ffb4a9' : '#b61722') : col.key === 'should' ? (isDark ? '#ffb86f' : '#804e00') : col.key === 'could' ? (isDark ? '#51dbc9' : '#00685f') : (isDark ? '#94a3b8' : '#64748b')} />
-                  <Text className={`text-xl font-black ${col.color}`}>
+                  <Text className={`text-xl ${col.color}`} style={{ fontFamily: EDITORIAL_SERIF, fontWeight: '700' }}>
                     {col.label}
                   </Text>
                 </View>
@@ -733,6 +767,8 @@ export default function BoardPage() {
                     expandedTask={expandedTask}
                     setExpandedTask={setExpandedTask}
                     updateTask={updateTask}
+                    pushUndoSnapshot={pushUndoSnapshot}
+                    onEditTask={setEditingTaskId}
                     handleZenMode={handleZenMode}
                     cyclePhase={cyclePhase}
                     getPhaseEmoji={getPhaseEmoji}
@@ -754,7 +790,7 @@ export default function BoardPage() {
     {/* Glowing AI floating button */}
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel="Open AI Triage"
+      accessibilityLabel="Open Smart Triage"
       onPress={() => {
         if (settings.hapticsEnabled) {
           Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
@@ -765,8 +801,10 @@ export default function BoardPage() {
           router.push('/paywall');
         }
       }}
-      className="absolute bottom-6 right-6 bg-primary px-5 py-3 rounded-full flex-row items-center gap-2 shadow-xl border border-primary-container active:scale-95 focus-visible:ring-4 focus-visible:ring-primary/50 focus-visible:outline-none"
+      className="absolute right-6 px-5 py-3 rounded-full flex-row items-center gap-2 shadow-xl border border-primary-container active:scale-95 focus-visible:ring-4 focus-visible:ring-primary/50 focus-visible:outline-none"
       style={{
+        bottom: insets.bottom + 76,
+        backgroundColor: theme.primary,
         shadowColor: theme.primary,
         shadowOffset: { width: 0, height: 6 },
         shadowOpacity: 0.35,
@@ -774,9 +812,15 @@ export default function BoardPage() {
         elevation: 8,
       }}
     >
-      <Sparkles size={16} color="white" />
-      <Text className="text-on-primary font-black text-xs uppercase tracking-wider">AI Triage</Text>
+      <Sparkles size={16} color={theme.onPrimary} />
+      <Text className="font-black text-xs uppercase tracking-wider" style={{ color: theme.onPrimary }}>Smart Triage</Text>
     </Pressable>
+
+    <TaskEditorModal
+      visible={editingTaskId !== null}
+      taskId={editingTaskId}
+      onClose={() => setEditingTaskId(null)}
+    />
 
     {/* AI Triage Sheet */}
     <AITriageDrawer 
@@ -804,4 +848,3 @@ export default function BoardPage() {
   </View>
 );
 }
-

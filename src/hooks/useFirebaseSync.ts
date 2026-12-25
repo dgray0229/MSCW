@@ -1,54 +1,102 @@
 import { useEffect, useRef } from 'react';
 import { useAppStore } from '../store';
 import { db } from '../lib/firebase';
+import { sanitizeSettingsForCloud, sanitizeTasksForCloud } from '../lib/cloudSanitizer';
+
+const CLOUD_SYNC_DEBOUNCE_MS = 1200;
+
+/**
+ * Forces an immediate sanitized push of the signed-in user's tasks and settings to Firestore.
+ */
+export async function forceCloudSyncNow(): Promise<boolean> {
+  const store = useAppStore.getState();
+  const uid = store.settings.user?.uid;
+  if (!uid) {
+    return false;
+  }
+
+  try {
+    store.setIsSyncing(true);
+    await db.collection('users').doc(uid).set({
+      tasks: sanitizeTasksForCloud(store.tasks),
+      settings: sanitizeSettingsForCloud(store.settings),
+      lastSyncedAt: new Date().toISOString(),
+    });
+    return true;
+  } catch (e) {
+    console.error('Firebase Force Sync Error:', e);
+    return false;
+  } finally {
+    store.setIsSyncing(false);
+  }
+}
 
 export function useFirebaseSync() {
-  const tasks = useAppStore(state => state.tasks);
-  const settings = useAppStore(state => state.settings);
+  const tasks = useAppStore((state) => state.tasks);
+  const settings = useAppStore((state) => state.settings);
   const user = settings.user;
-  const hasHydrated = useAppStore(state => state._hasHydrated);
-  const setIsSyncing = useAppStore(state => state.setIsSyncing);
-  const syncWithCloud = useAppStore(state => state.syncWithCloud);
-  
+  const hasHydrated = useAppStore((state) => state._hasHydrated);
+  const setIsSyncing = useAppStore((state) => state.setIsSyncing);
+  const syncWithCloud = useAppStore((state) => state.syncWithCloud);
+
   const initialPullCompleted = useRef(false);
   const lastSyncedState = useRef<string>('');
+  const activeUidRef = useRef<string | null>(null);
 
-  // 1. PUSH to Cloud: 
-  // Whenever local tasks or settings change, we push the delta to Firestore.
-  // Because of Firebase's native SDK, if the user is completely offline, 
-  // Firebase will cache this write locally and silently push it to the cloud 
-  // the exact moment they reconnect to Wi-Fi. Zero extra logic needed!
+  // Reset sync gating whenever the authenticated account changes
+  useEffect(() => {
+    const nextUid = user?.uid ?? null;
+    if (activeUidRef.current !== nextUid) {
+      activeUidRef.current = nextUid;
+      initialPullCompleted.current = false;
+      lastSyncedState.current = '';
+    }
+  }, [user?.uid]);
+
+  // 1. PUSH to Cloud (sanitized, debounced):
   useEffect(() => {
     if (!initialPullCompleted.current || !user?.uid || !hasHydrated) {
       return;
     }
 
-    const currentStateStr = JSON.stringify({ tasks, settings });
+    const sanitizedTasks = sanitizeTasksForCloud(tasks);
+    const sanitizedSettings = sanitizeSettingsForCloud(settings);
+    const currentStateStr = JSON.stringify({
+      tasks: sanitizedTasks,
+      settings: sanitizedSettings,
+    });
+
     if (currentStateStr === lastSyncedState.current) {
       return;
     }
 
+    const targetUid = user.uid;
+
     const syncToCloud = async () => {
       try {
         setIsSyncing(true);
-        // Set immediately to prevent concurrent triggers or other states from firing pushing
         lastSyncedState.current = currentStateStr;
-        await db.collection('users').doc(user.uid).set({
-          tasks,
-          settings,
+        await db.collection('users').doc(targetUid).set({
+          tasks: sanitizedTasks,
+          settings: sanitizedSettings,
           lastSyncedAt: new Date().toISOString(),
-        }, { merge: true });
-        
-        // Add a tiny artificial delay so the user can visibly see the cloud sync icon
-        setTimeout(() => setIsSyncing(false), 1000);
+        });
       } catch (e) {
-        console.error("Firebase Sync Push Error:", e);
+        console.error('Firebase Sync Push Error:', e);
+        if (lastSyncedState.current === currentStateStr) {
+          lastSyncedState.current = '';
+        }
+      } finally {
         setIsSyncing(false);
       }
     };
-    
-    syncToCloud();
-  }, [tasks, settings, user?.uid, hasHydrated]);
+
+    const timeout = setTimeout(() => {
+      void syncToCloud();
+    }, CLOUD_SYNC_DEBOUNCE_MS);
+
+    return () => clearTimeout(timeout);
+  }, [tasks, settings, user?.uid, hasHydrated, setIsSyncing]);
 
   // 2. PULL/SYNC from Cloud (Real-time):
   useEffect(() => {
@@ -56,7 +104,11 @@ export function useFirebaseSync() {
       return;
     }
 
-    const unsubscribe = db.collection('users').doc(user.uid).onSnapshot(
+    const targetUid = user.uid;
+    initialPullCompleted.current = false;
+    lastSyncedState.current = '';
+
+    const unsubscribe = db.collection('users').doc(targetUid).onSnapshot(
       (doc) => {
         try {
           const docExists = typeof doc.exists === 'function' ? (doc.exists as Function)() : doc.exists;
@@ -64,56 +116,84 @@ export function useFirebaseSync() {
             const data = doc.data();
             if (data) {
               const currentStore = useAppStore.getState();
-              const tasksChanged = JSON.stringify(currentStore.tasks) !== JSON.stringify(data.tasks);
-              
-              let settingsChanged = false;
-              if (data.settings) {
-                for (const key of Object.keys(data.settings)) {
-                  if (JSON.stringify(currentStore.settings[key as keyof typeof currentStore.settings]) !== JSON.stringify(data.settings[key])) {
-                    settingsChanged = true;
-                    break;
-                  }
+
+              let mergedTasks = sanitizeTasksForCloud(Array.isArray(data.tasks) ? data.tasks : []);
+              const incomingSettings = sanitizeSettingsForCloud(data.settings || {});
+
+              // Merge local guest tasks with cloud tasks only on first pull for this user
+              if (!initialPullCompleted.current) {
+                const cloudTaskIds = new Set(mergedTasks.map((t: any) => t.id));
+                const guestTasks = sanitizeTasksForCloud(
+                  currentStore.tasks.filter((t) => !cloudTaskIds.has(t.id))
+                );
+
+                if (guestTasks.length > 0) {
+                  console.log(`Merging ${guestTasks.length} guest tasks into cloud database.`);
+                  mergedTasks = [...mergedTasks, ...guestTasks].slice(0, 250);
                 }
               }
-              
+
+              const localSanitizedTasks = sanitizeTasksForCloud(currentStore.tasks);
+              const tasksChanged = JSON.stringify(localSanitizedTasks) !== JSON.stringify(mergedTasks);
+
+              let settingsChanged = false;
+              for (const key of Object.keys(incomingSettings)) {
+                const typedKey = key as keyof typeof incomingSettings;
+                if (
+                  JSON.stringify(currentStore.settings[typedKey]) !==
+                  JSON.stringify(incomingSettings[typedKey])
+                ) {
+                  settingsChanged = true;
+                  break;
+                }
+              }
+
               if (tasksChanged || settingsChanged) {
-                // Update local store with cloud state
-                syncWithCloud(data.tasks, data.settings);
-                
-                // Capture the fully merged local state to prevent pushing it back
+                syncWithCloud(mergedTasks, incomingSettings as any);
+
                 const updatedStore = useAppStore.getState();
-                lastSyncedState.current = JSON.stringify({
-                  tasks: updatedStore.tasks,
-                  settings: updatedStore.settings,
-                });
-                console.log("Merged real-time cloud payload into local store!", data.lastSyncedAt);
+                const remoteTasksCount = Array.isArray(data.tasks) ? data.tasks.length : 0;
+                if (!initialPullCompleted.current && mergedTasks.length > remoteTasksCount) {
+                  lastSyncedState.current = JSON.stringify({
+                    tasks: sanitizeTasksForCloud(data.tasks || []),
+                    settings: incomingSettings,
+                  });
+                } else {
+                  lastSyncedState.current = JSON.stringify({
+                    tasks: sanitizeTasksForCloud(updatedStore.tasks),
+                    settings: sanitizeSettingsForCloud(updatedStore.settings),
+                  });
+                }
+                console.log('Merged real-time cloud payload into local store!', data.lastSyncedAt);
               } else {
-                // Align lastSyncedState to avoid pushes on identical content
                 lastSyncedState.current = JSON.stringify({
-                  tasks: currentStore.tasks,
-                  settings: currentStore.settings,
+                  tasks: localSanitizedTasks,
+                  settings: sanitizeSettingsForCloud(currentStore.settings),
                 });
               }
             } else {
-              lastSyncedState.current = JSON.stringify({ tasks, settings });
+              const currentStore = useAppStore.getState();
+              lastSyncedState.current = JSON.stringify({
+                tasks: sanitizeTasksForCloud(currentStore.tasks),
+                settings: sanitizeSettingsForCloud(currentStore.settings),
+              });
             }
           } else {
-            lastSyncedState.current = JSON.stringify({ tasks, settings });
+            console.log('No cloud profile found. Initializing cloud database with local guest tasks.');
+            lastSyncedState.current = '';
           }
         } catch (e) {
-          console.error("Firebase Real-time Sync Error:", e);
+          console.error('Firebase Real-time Sync Error:', e);
         } finally {
           initialPullCompleted.current = true;
         }
       },
       (error) => {
-        console.error("Firebase Real-time Subscription Error:", error);
-        // Fallback: enable pushing so user doesn't get blocked
+        console.error('Firebase Real-time Subscription Error:', error);
         initialPullCompleted.current = true;
       }
     );
 
     return () => unsubscribe();
-  }, [user?.uid, hasHydrated]);
+  }, [user?.uid, hasHydrated, syncWithCloud]);
 }
-

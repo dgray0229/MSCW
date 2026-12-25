@@ -1,18 +1,16 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { View, Text, Pressable, Animated, ScrollView } from 'react-native';
+import { View, Text, Pressable, Animated, ScrollView, AppState, AppStateStatus } from 'react-native';
 import { useColorScheme } from '../hooks/use-color-scheme';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useAppStore } from '../store';
 import { SafeScreen } from '../components/SafeScreen';
-import { ArrowLeft, Check, Play, Pause, Volume2, RotateCcw, AlertOctagon, ChevronDown, Music, Sparkles, CloudRain, Waves, VolumeX, History, BarChart2, Award, X } from 'lucide-react-native';
+import { ArrowLeft, Check, Play, Pause, Volume2, RotateCcw, AlertOctagon, ChevronDown, Music, Sparkles, CloudRain, Waves, VolumeX, History, BarChart2, Award, X, SkipForward } from 'lucide-react-native';
 import * as Haptics from 'expo-haptics';
 import Svg, { Circle } from 'react-native-svg';
 import { useAudioPlayer } from 'expo-audio';
 import { getRecommendedSoundscape } from '../lib/aiPlanner';
 import { useAccentTheme } from '../hooks/useAccentTheme';
 import { AdaptiveGlass } from '../components/ui/AdaptiveGlass';
-
-const FOCUS_TIME_SECONDS = 25 * 60; // 25 Minutes Pomodoro
 
 const SOUNDSCAPES = [
   { id: 'lofi', name: 'Study Lo-Fi', uri: 'https://cdn.freesound.org/previews/612/612260_5674468-lq.mp3' },
@@ -34,6 +32,7 @@ export default function ZenModePage() {
   const isDark = useColorScheme() === 'dark';
   
   const tasks = useAppStore(state => state.tasks);
+  const settings = useAppStore(state => state.settings);
   const updateTask = useAppStore(state => state.updateTask);
   
   const focusSessions = useAppStore(state => state.focusSessions) || [];
@@ -45,9 +44,17 @@ export default function ZenModePage() {
     ? tasks.find(t => t.id === id) 
     : tasks.find(t => t.status === 'today' && t.priority === 'must' && !t.completed) || tasks.find(t => t.status === 'today' && !t.completed);
 
+  const initialMinutes = Math.max(1, settings.zenDuration || 25);
+  const [sessionMinutes, setSessionMinutes] = useState(initialMinutes);
+  const targetSeconds = sessionMinutes * 60;
+
   const [showDashboard, setShowDashboard] = useState(false);
-  const [timeLeft, setTimeLeft] = useState(FOCUS_TIME_SECONDS);
+  const [timeLeft, setTimeLeft] = useState(targetSeconds);
   const [isActive, setIsActive] = useState(false);
+  const targetEndTimeRef = useRef<number | null>(null);
+  const remainingTodayTasks = tasks.filter(
+    (t) => t.status === 'today' && !t.completed && t.id !== focusTask?.id
+  );
   
   const [isPlayingAudio, setIsPlayingAudio] = useState(false);
   const [selectedAudio, setSelectedAudio] = useState(SOUNDSCAPES[0]);
@@ -110,23 +117,57 @@ export default function ZenModePage() {
     }
   }, [focusTask?.id]);
 
+  // Sync session duration when user updates zenDuration in Settings while idle
   useEffect(() => {
-    let interval: NodeJS.Timeout | null = null;
+    if (!isActive && timeLeft === targetSeconds) {
+      const nextMinutes = Math.max(1, settings.zenDuration || 25);
+      if (nextMinutes !== sessionMinutes) {
+        setSessionMinutes(nextMinutes);
+        setTimeLeft(nextMinutes * 60);
+      }
+    }
+  }, [settings.zenDuration]);
+
+  // Keep timer accurate across backgrounding via wall-clock end timestamp
+  useEffect(() => {
+    const subscription = AppState.addEventListener('change', (nextState: AppStateStatus) => {
+      if (nextState === 'active' && isActive && targetEndTimeRef.current !== null) {
+        const remaining = Math.max(0, Math.round((targetEndTimeRef.current - Date.now()) / 1000));
+        setTimeLeft(remaining);
+      }
+    });
+    return () => subscription.remove();
+  }, [isActive]);
+
+  useEffect(() => {
+    let interval: ReturnType<typeof setInterval> | null = null;
     if (isActive && timeLeft > 0) {
-      interval = setInterval(() => { setTimeLeft((time) => time - 1); }, 1000);
+      if (targetEndTimeRef.current === null) {
+        targetEndTimeRef.current = Date.now() + timeLeft * 1000;
+      }
+      interval = setInterval(() => {
+        setTimeLeft((prev) => {
+          const next = Math.max(0, prev - 1);
+          targetEndTimeRef.current = Date.now() + next * 1000;
+          return next;
+        });
+      }, 1000);
     } else if (timeLeft === 0) {
+      targetEndTimeRef.current = null;
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       setIsActive(false);
       if (focusTask) {
         addFocusSession({
-          taskId: focusTask.id, taskTitle: focusTask.title, durationSeconds: FOCUS_TIME_SECONDS,
-          targetSeconds: FOCUS_TIME_SECONDS, completed: true, distractionsCount,
+          taskId: focusTask.id, taskTitle: focusTask.title, durationSeconds: targetSeconds,
+          targetSeconds, completed: true, distractionsCount,
           focusScore: Math.max(0, 100 - distractionsCount * 15)
         });
       }
+    } else {
+      targetEndTimeRef.current = null;
     }
     return () => { if (interval) clearInterval(interval); };
-  }, [isActive, timeLeft]);
+  }, [isActive, timeLeft === 0]);
 
   const toggleAudio = () => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
@@ -136,22 +177,52 @@ export default function ZenModePage() {
 
   const changeAudioTrack = (track: typeof SOUNDSCAPES[0]) => { Haptics.selectionAsync(); setSelectedAudio(track); if (isPlayingAudio) setTimeout(() => player?.play(), 100); };
   const changeOverlayTrack = (track: typeof OVERLAYS[0]) => { Haptics.selectionAsync(); setSelectedOverlay(track); if (isPlayingAudio && overlayVol > 0) setTimeout(() => overlayPlayer?.play(), 100); };
-  const toggleTimer = () => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium); setIsActive(!isActive); };
-  const resetTimer = () => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Rigid); setIsActive(false); setTimeLeft(FOCUS_TIME_SECONDS); };
+  const toggleTimer = () => {
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+    setIsActive((prev) => {
+      const next = !prev;
+      targetEndTimeRef.current = next ? Date.now() + timeLeft * 1000 : null;
+      return next;
+    });
+  };
+  const resetTimer = () => {
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Rigid);
+    targetEndTimeRef.current = null;
+    setIsActive(false);
+    setTimeLeft(targetSeconds);
+  };
+  const selectPresetMinutes = (minutes: number) => {
+    Haptics.selectionAsync();
+    targetEndTimeRef.current = null;
+    setIsActive(false);
+    setSessionMinutes(minutes);
+    setTimeLeft(minutes * 60);
+  };
+  const addFiveMinutes = () => {
+    Haptics.selectionAsync();
+    setSessionMinutes((prev) => prev + 5);
+    setTimeLeft((prev) => {
+      const next = prev + 5 * 60;
+      if (isActive) {
+        targetEndTimeRef.current = Date.now() + next * 1000;
+      }
+      return next;
+    });
+  };
 
   const handleDone = () => {
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     if (focusTask) {
-      const durationSeconds = FOCUS_TIME_SECONDS - timeLeft;
+      const durationSeconds = Math.max(0, targetSeconds - timeLeft);
       if (durationSeconds > 5) {
-        const score = Math.max(0, Math.min(100, Math.round((durationSeconds / FOCUS_TIME_SECONDS) * 100) - distractionsCount * 15));
+        const score = Math.max(0, Math.min(100, Math.round((durationSeconds / targetSeconds) * 100) - distractionsCount * 15));
         addFocusSession({
-          taskId: focusTask.id, taskTitle: focusTask.title, durationSeconds, targetSeconds: FOCUS_TIME_SECONDS,
-          completed: timeLeft === 0 || durationSeconds >= FOCUS_TIME_SECONDS * 0.9, distractionsCount,
+          taskId: focusTask.id, taskTitle: focusTask.title, durationSeconds, targetSeconds,
+          completed: timeLeft === 0 || durationSeconds >= targetSeconds * 0.9, distractionsCount,
           focusScore: score
         });
       }
-      updateTask(focusTask.id, { completed: true });
+      updateTask(focusTask.id, { completed: true, completedAt: new Date().toISOString() });
     }
     try { player?.pause(); overlayPlayer?.pause(); } catch (e) {}
     router.push('/');
@@ -264,7 +335,7 @@ export default function ZenModePage() {
 
   const radius = 120;
   const circumference = 2 * Math.PI * radius;
-  const strokeDashoffset = circumference - (timeLeft / FOCUS_TIME_SECONDS) * circumference;
+  const strokeDashoffset = circumference - (timeLeft / Math.max(1, targetSeconds)) * circumference;
   const formatTime = (secs: number) => `${Math.floor(secs / 60).toString().padStart(2, '0')}:${(secs % 60).toString().padStart(2, '0')}`;
 
   return (
@@ -466,6 +537,48 @@ export default function ZenModePage() {
 
       <View className="flex-1 items-center justify-center py-2 px-6">
         <Text className="text-2xl font-black text-on-surface mb-2 text-center">{focusTask.title}</Text>
+        {aiConductionReason ? (
+          <View className="flex-row items-center gap-1.5 px-3.5 py-1.5 rounded-full border border-outline-variant/40 bg-surface-container-low/70 mb-2 max-w-sm">
+            <Sparkles size={12} color={theme.primary} />
+            <Text className="text-[11px] font-semibold text-on-surface-variant text-center" numberOfLines={2}>
+              {aiConductionReason}
+            </Text>
+          </View>
+        ) : null}
+        <View className="flex-row items-center gap-2 mb-3">
+          {[15, 25, 45].map((mins) => {
+            const active = sessionMinutes === mins;
+            return (
+              <Pressable
+                key={mins}
+                accessibilityRole="button"
+                accessibilityLabel={`Set focus timer to ${mins} minutes`}
+                onPress={() => selectPresetMinutes(mins)}
+                className="px-3 py-1 rounded-full border active:opacity-80"
+                style={
+                  active
+                    ? { backgroundColor: `${theme.primary}1a`, borderColor: theme.primary }
+                    : { borderColor: isDark ? 'rgba(255,255,255,0.12)' : 'rgba(0,0,0,0.12)' }
+                }
+              >
+                <Text
+                  className="text-xs font-black"
+                  style={{ color: active ? theme.primary : isDark ? '#cbd5e1' : '#475569' }}
+                >
+                  {mins}m
+                </Text>
+              </Pressable>
+            );
+          })}
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Add 5 minutes to focus timer"
+            onPress={addFiveMinutes}
+            className="px-3 py-1 rounded-full border border-outline-variant/50 bg-surface-container-low active:opacity-80"
+          >
+            <Text className="text-xs font-black text-on-surface">+5m</Text>
+          </Pressable>
+        </View>
         <View className="flex-row items-center justify-center gap-1.5 h-12 mb-2">
           {anims.map((anim, index) => <Animated.View key={index} style={{ transform: [{ scaleY: anim }], backgroundColor: theme.primary, width: 4, height: 18, borderRadius: 2, opacity: isPlayingAudio ? 0.9 : 0.35 }} />)}
         </View>
@@ -475,16 +588,64 @@ export default function ZenModePage() {
             <Circle cx="135" cy="135" r={radius} stroke={theme.primary} strokeWidth="10" fill="none" strokeLinecap="round" strokeDasharray={circumference} strokeDashoffset={strokeDashoffset} />
           </Svg>
           <View className="absolute items-center justify-center">
-            <Text className="text-5xl font-black">{formatTime(timeLeft)}</Text>
-            <View className="flex-row gap-4 mt-2">
-              <Pressable onPress={toggleTimer} className="w-12 h-12 rounded-full items-center justify-center shadow-md" style={{ backgroundColor: theme.primary }}><Text className="text-white font-bold">{isActive ? '||' : '>'}</Text></Pressable>
-              <Pressable onPress={resetTimer} className="w-12 h-12 bg-surface-container-high rounded-full items-center justify-center"><RotateCcw size={18} /></Pressable>
+            <Text className="text-5xl font-black text-on-surface">{formatTime(timeLeft)}</Text>
+            <View className="flex-row gap-4 mt-3">
+              <Pressable
+                testID="zen-timer-toggle"
+                accessibilityRole="button"
+                accessibilityLabel={isActive ? 'Pause focus timer' : 'Start focus timer'}
+                onPress={toggleTimer}
+                className="w-12 h-12 rounded-full items-center justify-center shadow-md active:opacity-85"
+                style={{ backgroundColor: theme.primary }}
+              >
+                {isActive ? (
+                  <Pause size={20} color={theme.onPrimary || '#ffffff'} />
+                ) : (
+                  <Play size={20} color={theme.onPrimary || '#ffffff'} />
+                )}
+              </Pressable>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Reset focus timer"
+                onPress={resetTimer}
+                className="w-12 h-12 bg-surface-container-high rounded-full items-center justify-center active:opacity-80"
+              >
+                <RotateCcw size={18} color={isDark ? '#e2e8f0' : '#1e293b'} />
+              </Pressable>
             </View>
           </View>
         </View>
         <View className="flex-col items-center justify-center w-full px-4 gap-3">
-          <Pressable onPress={() => setIsDistractionModalOpen(true)} className="w-full h-12 rounded-2xl items-center justify-center bg-red-500/10 border border-red-500/20"><Text className="text-red-500 text-[11px] font-black">LOG INTERRUPTION</Text></Pressable>
-          <Pressable onPress={handleDone} className="w-full h-14 rounded-2xl items-center justify-center shadow-md" style={{ backgroundColor: theme.primary }}><Text className="text-on-primary uppercase font-black text-xs">Complete & Exit</Text></Pressable>
+          <View className="flex-row gap-3 w-full">
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => setIsDistractionModalOpen(true)}
+              className="flex-1 h-12 rounded-2xl items-center justify-center bg-red-500/10 border border-red-500/20 active:opacity-80"
+            >
+              <Text className="text-red-500 text-[11px] font-black">LOG INTERRUPTION</Text>
+            </Pressable>
+            {remainingTodayTasks.length > 0 ? (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Skip to next task"
+                onPress={handleSkip}
+                className="px-4 h-12 rounded-2xl flex-row items-center justify-center gap-1.5 bg-surface-container-high border border-outline-variant/50 active:opacity-80"
+              >
+                <SkipForward size={14} color={isDark ? '#e2e8f0' : '#1e293b'} />
+                <Text className="text-on-surface text-[11px] font-black uppercase tracking-wider">Skip</Text>
+              </Pressable>
+            ) : null}
+          </View>
+          <Pressable
+            accessibilityRole="button"
+            onPress={handleDone}
+            className="w-full h-14 rounded-2xl items-center justify-center shadow-md active:opacity-90"
+            style={{ backgroundColor: theme.primary }}
+          >
+            <Text className="uppercase font-black text-xs tracking-wider" style={{ color: theme.onPrimary || '#ffffff' }}>
+              Complete & Exit
+            </Text>
+          </Pressable>
         </View>
       </View>
     </SafeScreen>

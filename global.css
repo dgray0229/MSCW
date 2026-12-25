@@ -13,21 +13,21 @@
     --color-tertiary: #00685f;
     --color-on-tertiary: #ffffff;
 
-    --color-background: #fafafc;
-    --color-on-background: #0f172a;
+    --color-background: #f6f2ea;
+    --color-on-background: #201d1a;
 
-    --color-surface: #ffffff;
-    --color-on-surface: #0f172a;
-    --color-on-surface-variant: #64748b;
+    --color-surface: #fffdf8;
+    --color-on-surface: #201d1a;
+    --color-on-surface-variant: #6e655d;
 
-    --color-surface-container-lowest: #ffffff;
-    --color-surface-container-low: #f8fafc;
-    --color-surface-container: #f1f5f9;
-    --color-surface-container-high: #e2e8f0;
-    --color-surface-container-highest: #cbd5e1;
+    --color-surface-container-lowest: #fffdf8;
+    --color-surface-container-low: #f9f5ed;
+    --color-surface-container: #eee8dd;
+    --color-surface-container-high: #e2dacd;
+    --color-surface-container-highest: #d5cbbd;
 
-    --color-outline: #94a3b8;
-    --color-outline-variant: #e2e8f0;
+    --color-outline: #8f8479;
+    --color-outline-variant: #d8d0c5;
   }
 
   .dark {
@@ -40,21 +40,20 @@
     --color-tertiary: #51dbc9;
     --color-on-tertiary: #003732;
 
-    --color-background: #0b0f19;
-    --color-on-background: #f8fafc;
+    --color-background: #111315;
+    --color-on-background: #f5efe6;
 
-    --color-surface: #131b2e;
-    --color-on-surface: #f8fafc;
-    --color-on-surface-variant: #94a3b8;
+    --color-surface: #191c1f;
+    --color-on-surface: #f5efe6;
+    --color-on-surface-variant: #b9afa4;
 
-    --color-surface-container-lowest: #131b2e;
-    --color-surface-container-low: #0f172a;
-    --color-surface-container: #1e293b;
-    --color-surface-container-high: #334155;
-    --color-surface-container-highest: #475569;
+    --color-surface-container-lowest: #151719;
+    --color-surface-container-low: #1b1e21;
+    --color-surface-container: #25282b;
+    --color-surface-container-high: #303438;
+    --color-surface-container-highest: #3b4045;
 
-    --color-outline: #243354;
-    --color-outline-variant: #1e293b;
+    --color-outline: #595f64;
+    --color-outline-variant: #34383c;
   }
 }
-

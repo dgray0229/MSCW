@@ -1,12 +1,95 @@
 rules_version = '2';
+
+// ===============================================================
+// Assumed Data Model
+// ===============================================================
+//
+// Collection: users
+// Document ID: {userId} (must match request.auth.uid)
+// Fields:
+//   - tasks: list (required, max 250 items) - user task items
+//   - settings: map (required, must NOT contain 'isPremium' or 'user') - synced non-privileged app settings
+//   - lastSyncedAt: string (required, max 64 chars) - ISO 8601 sync timestamp
+//
+// Collection: feedback
+// Document ID: {feedbackId} (auto-generated)
+// Fields:
+//   - userId: string (required, must equal request.auth.uid) - submitting user UID
+//   - userEmail: string | null (required key, max 320 chars if string) - optional user email
+//   - userDisplayName: string | null (required key, max 120 chars if string) - optional display name
+//   - feedbackText: string (required, 1..2000 chars) - feedback message body
+//   - timestamp: string (required, max 64 chars) - ISO 8601 submission timestamp
+//   - platform: string (required, 'ios' | 'android' | 'web') - client platform
+//   - appVersion: string (required, max 32 chars) - client app version
+//
+// ===============================================================
+
 service cloud.firestore {
   match /databases/{database}/documents {
-    match /users/{userId} {
-      allow read, write: if request.auth != null && request.auth.uid == userId;
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+    function isAuthenticated() {
+      return request.auth != null;
     }
+
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    // ===============================================================
+    // Domain Validators
+    // ===============================================================
+    function isValidUserDocument(data) {
+      return data.keys().hasOnly(['tasks', 'settings', 'lastSyncedAt'])
+        && data.tasks is list
+        && data.tasks.size() <= 250
+        && data.settings is map
+        && !('isPremium' in data.settings)
+        && !('user' in data.settings)
+        && data.lastSyncedAt is string
+        && data.lastSyncedAt.size() <= 64;
+    }
+
+    function isValidFeedback(data) {
+      return data.keys().hasOnly([
+          'userId',
+          'userEmail',
+          'userDisplayName',
+          'feedbackText',
+          'timestamp',
+          'platform',
+          'appVersion'
+        ])
+        && data.userId == request.auth.uid
+        && data.feedbackText is string
+        && data.feedbackText.size() >= 1
+        && data.feedbackText.size() <= 2000
+        && data.timestamp is string
+        && data.timestamp.size() <= 64
+        && data.platform in ['ios', 'android', 'web']
+        && data.appVersion is string
+        && data.appVersion.size() <= 32
+        && (data.userEmail == null || (data.userEmail is string && data.userEmail.size() <= 320))
+        && (data.userDisplayName == null || (data.userDisplayName is string && data.userDisplayName.size() <= 120));
+    }
+
+    match /users/{userId} {
+      allow read, delete: if isOwner(userId);
+      allow create, update: if isOwner(userId)
+        && isValidUserDocument(request.resource.data);
+    }
+
     match /feedback/{feedbackId} {
-      allow create: if true;
-      allow read, update, delete: if false;
+      allow create: if isAuthenticated()
+        && isValidFeedback(request.resource.data);
+      allow read, delete: if isAuthenticated() && resource.data.userId == request.auth.uid;
+      allow update: if false;
+    }
+
+    // Default deny all other collections and subcollections
+    match /{document=**} {
+      allow read, write: if false;
     }
   }
 }

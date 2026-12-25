@@ -43,11 +43,6 @@ export function SwipeableCard({
   rightAction,
   hapticsEnabled = true,
 }: SwipeableCardProps) {
-  // If no swipe actions are registered, or if we are on Web, render standard static layout
-  if ((!leftAction && !rightAction) || Platform.OS === 'web') {
-    return <View>{children}</View>;
-  }
-
   const translationX = useSharedValue(0);
   const contextX = useSharedValue(0);
   const hasTriggeredHaptic = useSharedValue(false);
@@ -193,6 +188,10 @@ export function SwipeableCard({
       ],
     };
   });
+
+  if ((!leftAction && !rightAction) || Platform.OS === 'web') {
+    return <View>{children}</View>;
+  }
 
   return (
     <View className="relative w-full overflow-hidden rounded-2xl mb-3">

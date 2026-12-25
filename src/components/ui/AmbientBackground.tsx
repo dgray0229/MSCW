@@ -129,7 +129,7 @@ export function AmbientBackground({ children }: AmbientBackgroundProps) {
         return {
           orb1: isDark ? 'rgba(139, 92, 246, 0.18)' : 'rgba(139, 92, 246, 0.15)',
           orb2: isDark ? 'rgba(59, 130, 246, 0.18)' : 'rgba(59, 130, 246, 0.15)',
-          orb3: isDark ? 'rgba(244, 63, 94, 0.12)' : 'rgba(244, 63, 94, 0.1)',
+          orb3: isDark ? 'rgba(14, 116, 144, 0.10)' : 'rgba(14, 116, 144, 0.07)',
         };
       case 'amber':
         return {
@@ -142,7 +142,7 @@ export function AmbientBackground({ children }: AmbientBackgroundProps) {
         return {
           orb1: isDark ? 'rgba(239, 68, 68, 0.18)' : 'rgba(239, 68, 68, 0.15)',
           orb2: isDark ? 'rgba(245, 158, 11, 0.18)' : 'rgba(245, 158, 11, 0.15)',
-          orb3: isDark ? 'rgba(139, 92, 246, 0.12)' : 'rgba(139, 92, 246, 0.1)',
+          orb3: isDark ? 'rgba(182, 23, 34, 0.10)' : 'rgba(182, 23, 34, 0.06)',
         };
     }
   };
@@ -175,7 +175,7 @@ export function AmbientBackground({ children }: AmbientBackgroundProps) {
   }));
 
   const baseBackgroundStyle = {
-    backgroundColor: isDark ? '#0B0F19' : '#FAFAFC',
+    backgroundColor: isDark ? '#111315' : '#F6F2EA',
   };
 
   const webBlur = Platform.OS === 'web' ? { filter: 'blur(70px)' } : {};
@@ -249,7 +249,7 @@ const styles = StyleSheet.create({
   },
   orb: {
     position: 'absolute',
-    opacity: 0.85,
+    opacity: 0.5,
     ...Platform.select({
       ios: {
         shadowColor: '#000',
